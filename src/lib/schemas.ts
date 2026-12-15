@@ -1,0 +1,118 @@
+import { z } from "zod";
+import { ApplicationStatus, InterviewType } from "@/generated/prisma/enums";
+
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Adresse e-mail invalide.").max(254));
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1).max(200),
+});
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+  email,
+  password: z
+    .string()
+    .min(12, "Le mot de passe doit contenir au moins 12 caractères.")
+    // bcrypt ignore tout ce qui dépasse 72 octets.
+    .refine(
+      (value) => new TextEncoder().encode(value).length <= 72,
+      "Le mot de passe est trop long (72 octets maximum).",
+    ),
+});
+
+// Les objets sont stricts : un champ inconnu, comme `userId`, est refusé.
+const required = (message: string) =>
+  z.string().trim().min(1, message).max(200, "200 caractères maximum.");
+const longText = z.string().max(50_000, "50 000 caractères maximum.");
+
+// Un champ de formulaire vide vaut "" : il est enregistré comme `null`.
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${max.toLocaleString("fr-FR")} caractères maximum.`)
+    .transform((value) => value || null)
+    .nullish();
+
+const optionalDay = z
+  .string()
+  .refine(
+    (value) => value === "" || z.iso.date().safeParse(value).success,
+    "Date invalide.",
+  )
+  .transform((value) => (value ? new Date(value) : null))
+  .nullish();
+
+// http(s) uniquement : un lien `javascript:` exécuterait du code au clic.
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(2000, "Lien trop long.")
+  .refine(
+    (value) => value === "" || z.httpUrl().safeParse(value).success,
+    "Lien invalide. Il doit commencer par http:// ou https://.",
+  )
+  .transform((value) => value || null)
+  .nullish();
+
+export const statusSchema = z.enum(ApplicationStatus, "Statut invalide.");
+
+// Schéma unique pour le formulaire, les Server Actions et l'API.
+export const applicationCreateSchema = z.strictObject({
+  company: required("L'entreprise est obligatoire."),
+  position: required("Le poste est obligatoire."),
+  offerUrl: optionalUrl,
+  offerText: optionalText(50_000),
+  status: statusSchema.optional(),
+  appliedAt: optionalDay,
+  followUpAt: optionalDay,
+  contact: optionalText(500),
+  notes: optionalText(50_000),
+});
+export const applicationUpdateSchema = applicationCreateSchema.partial();
+
+export const applicationSorts = [
+  "updatedAt_desc",
+  "createdAt_desc",
+  "createdAt_asc",
+  "appliedAt_desc",
+  "appliedAt_asc",
+  "followUpAt_asc",
+] as const;
+
+export const applicationFiltersSchema = z.object({
+  status: statusSchema.optional(),
+  q: z.string().trim().max(200).optional(),
+  followUpDue: z.enum(["true", "false"]).optional(),
+  sort: z.enum(applicationSorts).optional(),
+});
+
+export const interviewCreateSchema = z.strictObject({
+  date: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  type: z.enum(InterviewType),
+  location: z.string().max(500).nullish(),
+  notes: longText.nullish(),
+});
+export const interviewUpdateSchema = interviewCreateSchema.partial();
+
+export const cvVersionCreateSchema = z.strictObject({
+  name: required("Le nom est obligatoire."),
+  content: longText,
+});
+export const cvVersionUpdateSchema = cvVersionCreateSchema.partial();
+
+// Valeurs brutes du formulaire, avant validation.
+export type ApplicationInput = z.input<typeof applicationCreateSchema>;
+export type ApplicationCreate = z.output<typeof applicationCreateSchema>;
+export type ApplicationUpdate = z.output<typeof applicationUpdateSchema>;
+export type ApplicationSort = (typeof applicationSorts)[number];
+export type ApplicationFilters = z.output<typeof applicationFiltersSchema>;
+export type InterviewCreate = z.output<typeof interviewCreateSchema>;
+export type InterviewUpdate = z.output<typeof interviewUpdateSchema>;
+export type CvVersionCreate = z.output<typeof cvVersionCreateSchema>;
+export type CvVersionUpdate = z.output<typeof cvVersionUpdateSchema>;

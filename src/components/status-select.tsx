@@ -1,0 +1,28 @@
+import type { ApplicationStatus } from "@/generated/prisma/enums";
+import { STATUSES } from "@/lib/application-status";
+import { field } from "./ui";
+
+export function StatusSelect({
+  value,
+  onChange,
+  label,
+}: {
+  value: ApplicationStatus;
+  onChange: (status: ApplicationStatus) => void;
+  label: string;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value as ApplicationStatus)}
+      className={field}
+    >
+      {STATUSES.map((status) => (
+        <option key={status.value} value={status.value}>
+          {status.label}
+        </option>
+      ))}
+    </select>
+  );
+}
