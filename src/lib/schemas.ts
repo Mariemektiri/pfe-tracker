@@ -41,7 +41,7 @@ export const resetPasswordSchema = z.object({
 // Les objets sont stricts : un champ inconnu, comme `userId`, est refusé.
 const required = (message: string) =>
   z.string().trim().min(1, message).max(200, "200 caractères maximum.");
-const longText = z.string().max(50_000, "50 000 caractères maximum.");
+const longText = z.string().trim().max(50_000, "50 000 caractères maximum.");
 
 // Sert aussi à n'afficher en lien cliquable que les adresses web.
 export const isWebUrl = (value: string) => z.httpUrl().safeParse(value).success;
@@ -125,9 +125,15 @@ export const interviewUpdateSchema = interviewCreateSchema.partial();
 
 export const cvVersionCreateSchema = z.strictObject({
   name: required("Le nom est obligatoire."),
-  content: longText,
+  content: longText.min(1, "Collez le texte de votre CV."),
 });
 export const cvVersionUpdateSchema = cvVersionCreateSchema.partial();
+
+export const cvAnalysisRequestSchema = z.strictObject({
+  cvVersionId: z.string().min(1, "Choisissez un CV.").max(100),
+  // Le minimum évite de dépenser une analyse pour un collage incomplet.
+  offerText: longText.min(100, "Collez le texte complet de l'offre."),
+});
 
 // Valeurs brutes du formulaire, avant validation.
 export type ApplicationInput = z.input<typeof applicationCreateSchema>;
@@ -143,5 +149,6 @@ export type ApplicationFilters = z.output<typeof applicationFiltersSchema>;
 export type InterviewInput = z.input<typeof interviewCreateSchema>;
 export type InterviewCreate = z.output<typeof interviewCreateSchema>;
 export type InterviewUpdate = z.output<typeof interviewUpdateSchema>;
+export type CvAnalysisRequest = z.output<typeof cvAnalysisRequestSchema>;
 export type CvVersionCreate = z.output<typeof cvVersionCreateSchema>;
 export type CvVersionUpdate = z.output<typeof cvVersionUpdateSchema>;

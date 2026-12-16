@@ -105,6 +105,19 @@ Un entretien n'a pas de `userId` : son propriétaire est celui de la candidature
 
 Le contenu est du texte et non un PDF : l'IA peut le lire et le modifier, et aucun stockage de fichiers n'est nécessaire. En contrepartie, l'application ne gère pas la mise en page.
 
+### CvAnalysis (analyse IA)
+
+| Champ | Type | Remarque |
+|---|---|---|
+| applicationId | String | Candidature analysée |
+| cvVersionId | String? | Vide si le CV a été supprimé depuis |
+| cvName | String | Nom du CV au moment de l'analyse |
+| model | String | Modèle d'IA qui a répondu |
+| result | Json | Compétences, propositions, questions, et extraits non retrouvés dans le CV |
+| createdAt | DateTime | |
+
+Une analyse n'est jamais modifiée. Elle est supprimée avec sa candidature, mais reste lisible si le CV est modifié ou supprimé.
+
 ### RateLimit (compteurs de tentatives)
 
 | Champ | Type | Remarque |
@@ -169,7 +182,7 @@ stateDiagram-v2
 | `/dashboard` | Statistiques et tableau Kanban. Une relance à faire est signalée en rouge sur sa carte. | Oui |
 | `/applications` | Liste avec recherche, filtre par statut et tri par date | Oui |
 | `/applications/new` | Nouvelle candidature | Oui |
-| `/applications/[id]` | Détail, notes, historique, entretiens, accès à l'adaptation du CV | Oui |
+| `/applications/[id]` | Détail, notes, historique, entretiens, analyses IA du CV | Oui |
 | `/applications/[id]/edit` | Modification | Oui |
 | `/interviews` | Mes prochains entretiens, puis les entretiens passés | Oui |
 | `/applications/[id]/interviews/new`, `/interviews/[id]/edit` | Ajout et modification d'un entretien | Oui |
@@ -177,8 +190,9 @@ stateDiagram-v2
 | `/verify-email` | Confirmation de l'adresse e-mail | Non |
 | `/forgot-password`, `/reset-password` | Demander un lien, puis choisir un nouveau mot de passe | Non |
 | `/cv` | Liste des versions du CV | Oui |
-| `/cv/[id]` | Édition d'une version | Oui |
-| `/applications/[id]/adapt-cv` | Choix d'un CV, proposition de l'IA, comparaison, enregistrement | Oui |
+| `/cv/new`, `/cv/[id]` | Ajout et modification d'une version | Oui |
+| `/applications/[id]/analyses/new` | Choix d'un CV, texte de l'offre, lancement de l'analyse IA | Oui |
+| `/applications/[id]/analyses/[analysisId]` | Résultat d'une analyse enregistrée | Oui |
 
 **Chargement** : Next.js 16 active ici les *Cache Components*. La structure de la page s'affiche aussitôt et les données personnelles arrivent ensuite. Tout composant qui lit la session ou la base doit donc être placé dans un `<Suspense>`, sinon la construction échoue. Les données d'un utilisateur ne sont pas mises en cache côté serveur dans la v1.
 
@@ -197,13 +211,12 @@ Les relances n'ont pas de page dédiée : elles sont signalées sur les cartes, 
 | `GET, POST /api/cv-versions` | Lister ou créer |
 | `GET, PATCH, DELETE /api/cv-versions/[id]` | Lire, modifier, supprimer |
 | `GET /api/cron/reminders` | Envoie les rappels du jour. Appelée par Vercel, protégée par `CRON_SECRET`. |
-| `POST /api/ai/adapt-cv` | Reçoit `applicationId` et `cvVersionId`, renvoie une proposition **sans l'enregistrer** |
 
 - Les pages lisent la base côté serveur. **L'interface écrit avec des Server Actions** : les types sont vérifiés du formulaire jusqu'à la base, et la page se met à jour sans code supplémentaire.
 - Les routes API restent disponibles pour d'autres clients. Elles partagent avec les Server Actions la couche `src/lib/data` et les schémas Zod, donc les mêmes règles.
 - `PATCH` plutôt que `PUT` : changer un statut n'oblige pas à renvoyer toute la candidature.
 - Chaque entrée est validée avec Zod.
-- Les erreurs ont la forme `{ "error": { "code", "message" } }` avec les codes 400 (entrée invalide), 401 (non connecté), 404 (introuvable) et 429 (trop de demandes à l'IA).
+- Les erreurs ont la forme `{ "error": { "code", "message" } }` avec les codes 400 (entrée invalide), 401 (non connecté) et 404 (introuvable).
 
 ## 6. Authentification et sécurité
 
@@ -303,21 +316,30 @@ Chaque utilisateur reçoit son rappel vers 7 h, dans son fuseau horaire.
 - Un entretien est enregistré comme un instant précis. Après un changement de fuseau, l'heure affichée s'adapte et le moment réel reste le même.
 - Tant que le fuseau est inconnu, l'application utilise `Europe/Paris`.
 
-## 7. Aide IA pour le CV
+## 7. Analyse IA du CV
 
-1. L'utilisateur choisit une candidature qui contient le texte de l'offre, et une version de son CV.
-2. Le serveur envoie ces deux textes au modèle.
-3. La proposition s'affiche à côté de l'original.
-4. Si l'utilisateur l'accepte, elle devient une **nouvelle** `CvVersion`. L'original n'est jamais écrasé.
+1. Sur une candidature, l'utilisateur choisit une version de son CV et colle le texte de l'offre.
+2. Une Server Action envoie ces deux textes à l'API Claude (`src/lib/cv-analysis.ts`). La clé `ANTHROPIC_API_KEY` ne quitte jamais le serveur.
+3. La réponse est contrôlée, enregistrée, puis affichée : compétences mises en avant, compétences absentes ou peu visibles, titre et profil proposés, 5 questions d'entretien.
+4. L'utilisateur modifie lui-même son CV. L'application ne le change jamais à sa place.
 
-Règles :
+### Ne jamais inventer
 
-- L'IA reformule, réordonne et met en valeur. Elle **n'invente** ni expérience, ni compétence, ni diplôme. La consigne ne suffit pas à le garantir, d'où la relecture obligatoire.
-- Le texte de l'offre est traité comme une donnée, jamais comme une instruction.
-- Un CV contient des données personnelles : l'interface indique qu'il est transmis au fournisseur d'IA.
-- Le nombre de demandes par utilisateur est limité, pour maîtriser le coût.
+La consigne seule ne garantit rien. Il y a donc quatre protections :
 
-**À confirmer** : le fournisseur. La proposition est l'API Claude d'Anthropic. Ce choix n'affecte que cette route et une variable d'environnement.
+- **Le prompt système** interdit d'ajouter, de déduire ou d'exagérer, et demande d'écrire « [à compléter : …] » quand une information manque.
+- **L'IA cite le CV** : chaque compétence trouvée et chaque proposition s'appuie sur des extraits exacts.
+- **Le serveur vérifie ces extraits** (`src/lib/cv-analysis-result.ts`). Un extrait introuvable dans le CV est signalé en rouge. Ce contrôle porte sur l'extrait, pas sur la phrase proposée : une proposition peut encore mal interpréter un extrait exact.
+- **Un rappel** s'affiche avant l'analyse et sur chaque résultat.
+
+### Autres règles
+
+- **Les documents sont des données** : le CV et l'offre sont envoyés comme deux documents séparés, et le prompt demande d'ignorer les instructions qu'ils contiennent.
+- **Le format de la réponse est imposé** par un schéma Zod, puis vérifié de nouveau à la réception.
+- **Limite** : 5 analyses par utilisateur et par période de 24 heures (`src/lib/rate-limit.ts`). Une panne technique rend l'essai. Supprimer une candidature ne remet pas le compteur à zéro.
+- **Données personnelles** : l'interface indique que les textes sont envoyés à Anthropic. Ni le nom du compte ni son adresse e-mail ne sont envoyés, et les journaux ne contiennent ni CV ni offre.
+- **Modèle** : `claude-haiku-5-5`, choisi pour son faible coût. Il se change avec la constante `MODEL`. Un filtre de sécurité peut refuser une offre, par exemple en cybersécurité : l'utilisateur voit alors un message. Le modèle utilisé est enregistré avec chaque analyse.
+- **Durée** : la page autorise 180 secondes (`maxDuration`), et l'appel s'arrête à 170 pour pouvoir afficher un message.
 
 ## 8. Base de données et environnements
 
@@ -348,5 +370,5 @@ Les migrations sont dans `prisma/migrations` : `npm run db:migrate` en développ
 3. Relances et tableau de bord
 4. Entretiens
 5. Versions du CV
-6. Adaptation du CV par l'IA
+6. Analyse du CV par l'IA
 7. Déploiement sur Vercel et Neon

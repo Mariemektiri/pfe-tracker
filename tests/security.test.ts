@@ -157,6 +157,41 @@ test("IDOR : les listes de Bob ne contiennent rien d'Alice", async () => {
   }
 });
 
+test("IDOR : Bob ne voit ni les CV ni les analyses d'Alice", async () => {
+  const { id } = await prisma.cvAnalysis.create({
+    data: {
+      applicationId: ids.application,
+      cvVersionId: ids.cvVersion,
+      cvName: "CV",
+      model: "test",
+      result: {
+        notice: "remarque-secrete",
+        highlighted: [],
+        missing: [],
+        title: { current: null, proposal: "", reason: "", cvQuotes: [] },
+        profile: { current: null, proposal: "", reason: "", cvQuotes: [] },
+        questions: [],
+        unknownQuotes: [],
+      },
+    },
+  });
+  const analysis = `/applications/${ids.application}/analyses/${id}`;
+  const read = async (client: Client, url: string) =>
+    (await client.request(url)).text();
+
+  assert.ok((await read(alice, analysis)).includes("remarque-secrete"));
+  assert.ok(!(await read(bob, analysis)).includes("remarque-secrete"));
+  assert.ok((await read(alice, `/cv/${ids.cvVersion}`)).includes("Nom (obl"));
+  for (const url of [
+    `/cv/${ids.cvVersion}`,
+    `/applications/${ids.application}/analyses/new`,
+  ]) {
+    const page = await read(bob, url);
+    assert.ok(page.includes("introuvable"), url);
+    assert.ok(!page.includes("<textarea"), url);
+  }
+});
+
 test("IDOR : `userId` dans le corps est refusé", async () => {
   const requests: [Client, string, string, object][] = [
     [bob, "POST", "/api/applications", { company: "X", position: "Y" }],

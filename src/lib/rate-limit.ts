@@ -16,6 +16,7 @@ const LIMITS = {
   "register-ip": { max: 30, seconds: HOUR },
   "reset-ip": { max: 20, seconds: HOUR },
   "reset-email": { max: 3, seconds: HOUR },
+  "cv-analysis": { max: 5, seconds: 24 * HOUR }, // Par utilisateur
 } as const;
 
 type LimitName = keyof typeof LIMITS;
@@ -82,6 +83,25 @@ export async function clearLoginAttempts(email: string, ip: string) {
         ],
       },
     },
+  });
+}
+
+// Ce qu'il reste, sans rien compter.
+export async function getRemaining(name: LimitName, id: string) {
+  const row = await prisma.rateLimit.findUnique({
+    where: { key: keyFor(name, id), resetAt: { gt: new Date() } },
+  });
+  return {
+    remaining: Math.max(0, LIMITS[name].max - (row?.count ?? 0)),
+    resetAt: row?.resetAt ?? null,
+  };
+}
+
+// Rend une tentative qui n'a pas abouti.
+export async function giveBack(name: LimitName, id: string) {
+  await prisma.rateLimit.updateMany({
+    where: { key: keyFor(name, id), count: { gt: 0 } },
+    data: { count: { decrement: 1 } },
   });
 }
 

@@ -77,6 +77,10 @@ export function getApplication(userId: string, id: string) {
     include: {
       interviews: { orderBy: { date: "asc" } },
       statusChanges: { orderBy: { changedAt: "desc" } },
+      cvAnalyses: {
+        select: { id: true, cvName: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      },
     },
   });
 }

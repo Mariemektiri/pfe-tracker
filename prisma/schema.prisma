@@ -97,6 +97,7 @@ model Application {
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   interviews    Interview[]
   statusChanges StatusChange[]
+  cvAnalyses    CvAnalysis[]
 
   @@index([userId, status])
   @@index([userId, followUpAt])
@@ -139,7 +140,25 @@ model CvVersion {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses CvAnalysis[]
 
   @@index([userId])
+}
+
+// Analyse IA d'un CV face à une offre. Jamais modifiée après sa création.
+model CvAnalysis {
+  id            String   @id @default(cuid())
+  applicationId String
+  cvVersionId   String? // Vide si le CV a été supprimé depuis
+  cvName        String // Nom du CV au moment de l'analyse
+  model         String // Modèle d'IA qui a répondu
+  result        Json // Format : src/lib/cv-analysis-result.ts
+  createdAt     DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  cvVersion   CvVersion?  @relation(fields: [cvVersionId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, createdAt])
+  @@index([cvVersionId])
 }

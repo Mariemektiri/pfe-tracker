@@ -88,6 +88,34 @@ export default async function ApplicationPage({
               Ajouter un entretien
             </Link>
           </Section>
+          <Section title="Analyse IA du CV">
+            {application.cvAnalyses.length > 0 ? (
+              <ul className="flex flex-col gap-2 text-sm">
+                {application.cvAnalyses.map((analysis) => (
+                  <li key={analysis.id}>
+                    <Link
+                      href={`/applications/${id}/analyses/${analysis.id}`}
+                      className="underline wrap-anywhere"
+                    >
+                      {analysis.cvName},{" "}
+                      {formatShortDateTime(analysis.createdAt, timeZone)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={mutedText}>
+                Comparez votre CV à cette offre : compétences, titre, profil et
+                questions d&apos;entretien.
+              </p>
+            )}
+            <Link
+              href={`/applications/${id}/analyses/new`}
+              className={`self-start ${secondaryButton}`}
+            >
+              Analyser mon CV
+            </Link>
+          </Section>
           {AWAITING_REPLY.includes(application.status) && (
             <Section title="E-mail de relance">
               <FollowUpEmail

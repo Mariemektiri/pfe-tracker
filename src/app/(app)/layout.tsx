@@ -25,6 +25,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/interviews" className="hover:underline">
             Entretiens
           </Link>
+          <Link href="/cv" className="hover:underline">
+            Mes CV
+          </Link>
           <div className="ml-auto flex items-center gap-4">
             <Link href="/settings" className="hover:underline">
               Préférences
