@@ -22,19 +22,26 @@ enum ApplicationStatus {
 enum InterviewType {
   HR // RH
   TECHNICAL // Technique
-  MANAGER // Manager
-  OTHER // Autre
+}
+
+enum InterviewMode {
+  ONSITE // Présentiel
+  REMOTE // À distance
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  image         String?
-  passwordHash  String? // bcrypt. Vide si l'utilisateur se connecte avec Google
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  name               String?
+  email              String    @unique
+  emailVerified      DateTime?
+  image              String?
+  emailReminders     Boolean   @default(true)
+  verificationSentAt DateTime? // Limite les renvois de l'e-mail de confirmation
+  timeZone           String? // Par exemple "Africa/Casablanca". Vide jusqu'à la première visite
+  passwordHash       String? // bcrypt. Vide si l'utilisateur se connecte avec Google
+  sessionVersion     Int       @default(0) // Augmenter ce nombre coupe toutes les sessions ouvertes
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   accounts     Account[]
   applications Application[]
@@ -61,6 +68,15 @@ model Account {
 
   @@unique([provider, providerAccountId])
   @@index([userId])
+}
+
+// Compteurs de tentatives. `key` est une empreinte : ni e-mail ni adresse IP en clair.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime @db.Timestamptz(3)
+
+  @@index([resetAt])
 }
 
 model Application {
@@ -104,8 +120,9 @@ model Interview {
   applicationId String
   date          DateTime      @db.Timestamptz(3)
   type          InterviewType
-  location      String?
-  notes         String?       @db.Text
+  mode          InterviewMode
+  location      String? // Adresse, ou lien de visioconférence
+  notes         String?       @db.Text // Préparation
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 

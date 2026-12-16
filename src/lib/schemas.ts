@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { ApplicationStatus, InterviewType } from "@/generated/prisma/enums";
+import {
+  ApplicationStatus,
+  InterviewMode,
+  InterviewType,
+} from "@/generated/prisma/enums";
+import { isValidTimeZone } from "./dates";
 
 const email = z
   .string()
@@ -12,23 +17,34 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
+const newPassword = z
+  .string()
+  .min(12, "Le mot de passe doit contenir au moins 12 caractères.")
+  // bcrypt ignore tout ce qui dépasse 72 octets.
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= 72,
+    "Le mot de passe est trop long (72 octets maximum).",
+  );
+
 export const registerSchema = z.object({
   name: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
   email,
-  password: z
-    .string()
-    .min(12, "Le mot de passe doit contenir au moins 12 caractères.")
-    // bcrypt ignore tout ce qui dépasse 72 octets.
-    .refine(
-      (value) => new TextEncoder().encode(value).length <= 72,
-      "Le mot de passe est trop long (72 octets maximum).",
-    ),
+  password: newPassword,
+});
+
+export const forgotPasswordSchema = z.object({ email });
+export const resetPasswordSchema = z.object({
+  token: z.string().max(500),
+  password: newPassword,
 });
 
 // Les objets sont stricts : un champ inconnu, comme `userId`, est refusé.
 const required = (message: string) =>
   z.string().trim().min(1, message).max(200, "200 caractères maximum.");
 const longText = z.string().max(50_000, "50 000 caractères maximum.");
+
+// Sert aussi à n'afficher en lien cliquable que les adresses web.
+export const isWebUrl = (value: string) => z.httpUrl().safeParse(value).success;
 
 // Un champ de formulaire vide vaut "" : il est enregistré comme `null`.
 const optionalText = (max: number) =>
@@ -54,7 +70,7 @@ const optionalUrl = z
   .trim()
   .max(2000, "Lien trop long.")
   .refine(
-    (value) => value === "" || z.httpUrl().safeParse(value).success,
+    (value) => value === "" || isWebUrl(value),
     "Lien invalide. Il doit commencer par http:// ou https://.",
   )
   .transform((value) => value || null)
@@ -93,10 +109,17 @@ export const applicationFiltersSchema = z.object({
 });
 
 export const interviewCreateSchema = z.strictObject({
-  date: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
-  type: z.enum(InterviewType),
-  location: z.string().max(500).nullish(),
-  notes: longText.nullish(),
+  // Sans décalage horaire (champ du formulaire), l'heure est celle du fuseau de
+  // l'utilisateur. La conversion est faite dans src/lib/data/interviews.ts.
+  date: z.iso.datetime({
+    offset: true,
+    local: true,
+    error: "Date et heure obligatoires.",
+  }),
+  type: z.enum(InterviewType, "Type invalide."),
+  mode: z.enum(InterviewMode, "Format invalide."),
+  location: optionalText(500),
+  notes: optionalText(50_000),
 });
 export const interviewUpdateSchema = interviewCreateSchema.partial();
 
@@ -110,8 +133,14 @@ export const cvVersionUpdateSchema = cvVersionCreateSchema.partial();
 export type ApplicationInput = z.input<typeof applicationCreateSchema>;
 export type ApplicationCreate = z.output<typeof applicationCreateSchema>;
 export type ApplicationUpdate = z.output<typeof applicationUpdateSchema>;
+export const timeZoneSchema = z
+  .string()
+  .max(100)
+  .refine(isValidTimeZone, "Fuseau horaire inconnu.");
+
 export type ApplicationSort = (typeof applicationSorts)[number];
 export type ApplicationFilters = z.output<typeof applicationFiltersSchema>;
+export type InterviewInput = z.input<typeof interviewCreateSchema>;
 export type InterviewCreate = z.output<typeof interviewCreateSchema>;
 export type InterviewUpdate = z.output<typeof interviewUpdateSchema>;
 export type CvVersionCreate = z.output<typeof cvVersionCreateSchema>;

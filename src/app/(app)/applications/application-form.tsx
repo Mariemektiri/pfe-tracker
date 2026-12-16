@@ -3,15 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useId } from "react";
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
-import {
-  errorText,
-  field,
-  primaryButton,
-  secondaryButton,
-} from "@/components/ui";
+import { Field } from "@/components/form-field";
+import { errorText, primaryButton, secondaryButton } from "@/components/ui";
 import { STATUSES } from "@/lib/application-status";
+import { addDays, dayIn, FOLLOW_UP_DELAY_DAYS, toDayInput } from "@/lib/dates";
 import { type ApplicationInput, applicationCreateSchema } from "@/lib/schemas";
 import { createApplicationAction, updateApplicationAction } from "./actions";
 import { runAction } from "./run-action";
@@ -28,9 +25,16 @@ const EMPTY: ApplicationInput = {
   notes: "",
 };
 
+const proposedFollowUp = (appliedAt?: string | null) =>
+  appliedAt
+    ? toDayInput(addDays(new Date(appliedAt), FOLLOW_UP_DELAY_DAYS))
+    : "";
+
 export function ApplicationForm({
+  timeZone,
   application,
 }: {
+  timeZone: string;
   application?: { id: string; values: ApplicationInput };
 }) {
   const router = useRouter();
@@ -39,12 +43,41 @@ export function ApplicationForm({
     handleSubmit,
     reset,
     setError,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ApplicationInput>({
     defaultValues: application?.values ?? EMPTY,
     // `raw` : on envoie les valeurs saisies, que le serveur valide avec le même schéma.
     resolver: zodResolver(applicationCreateSchema, undefined, { raw: true }),
   });
+
+  // Date pour laquelle la dernière relance a été proposée.
+  const proposedFor = useRef(application?.values.appliedAt ?? "");
+
+  // Propose une relance, sans jamais remplacer une date choisie par l'utilisateur.
+  function proposeFollowUp() {
+    const { status, appliedAt, followUpAt } = getValues();
+    const isUntouched =
+      !followUpAt || followUpAt === proposedFollowUp(proposedFor.current);
+    if (isUntouched && (status === "TO_APPLY" || status === "APPLIED")) {
+      setValue("followUpAt", proposedFollowUp(appliedAt));
+    }
+    proposedFor.current = appliedAt ?? "";
+  }
+
+  function handleStatusChange() {
+    const { status, appliedAt, followUpAt } = getValues();
+    const now = toDayInput(dayIn(timeZone));
+    if (status === "APPLIED" && !appliedAt) {
+      setValue("appliedAt", now);
+      proposeFollowUp();
+    }
+    // La relance prévue vient d'être faite.
+    if (status === "FOLLOWED_UP" && followUpAt && followUpAt <= now) {
+      setValue("followUpAt", "");
+    }
+  }
 
   async function save(values: ApplicationInput) {
     const result = await runAction(() =>
@@ -88,7 +121,10 @@ export function ApplicationForm({
       <div className="grid gap-5 sm:grid-cols-3">
         <Field label="Statut" error={errors.status?.message}>
           {(props) => (
-            <select {...props} {...register("status")}>
+            <select
+              {...props}
+              {...register("status", { onChange: handleStatusChange })}
+            >
               {STATUSES.map(({ value, label }) => (
                 <option key={value} value={value}>
                   {label}
@@ -99,10 +135,18 @@ export function ApplicationForm({
         </Field>
         <Field label="Date de candidature" error={errors.appliedAt?.message}>
           {(props) => (
-            <input type="date" {...props} {...register("appliedAt")} />
+            <input
+              type="date"
+              {...props}
+              {...register("appliedAt", { onChange: proposeFollowUp })}
+            />
           )}
         </Field>
-        <Field label="Prochaine relance" error={errors.followUpAt?.message}>
+        <Field
+          label="Prochaine relance"
+          hint={`Proposée ${FOLLOW_UP_DELAY_DAYS} jours après la candidature. Modifiable.`}
+          error={errors.followUpAt?.message}
+        >
           {(props) => (
             <input type="date" {...props} {...register("followUpAt")} />
           )}
@@ -133,7 +177,9 @@ export function ApplicationForm({
           {isSubmitting ? "Enregistrement…" : "Enregistrer"}
         </button>
         <Link
-          href={application ? `/applications/${application.id}` : "/applications"}
+          href={
+            application ? `/applications/${application.id}` : "/applications"
+          }
           onNavigate={() => reset()}
           className={secondaryButton}
         >
@@ -141,41 +187,5 @@ export function ApplicationForm({
         </Link>
       </div>
     </form>
-  );
-}
-
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: (props: {
-    id: string;
-    className: string;
-    "aria-invalid": boolean;
-    "aria-describedby": string | undefined;
-  }) => ReactNode;
-}) {
-  const id = useId();
-  const errorId = `${id}-error`;
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      {children({
-        id,
-        className: field,
-        "aria-invalid": Boolean(error),
-        "aria-describedby": error ? errorId : undefined,
-      })}
-      {error && (
-        <p id={errorId} className={errorText}>
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

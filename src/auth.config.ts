@@ -10,9 +10,15 @@ export const authConfig = {
     maxAge: 7 * 24 * 60 * 60, // 7 jours sans activité
   },
   callbacks: {
+    // `user` n'est présent qu'au moment de la connexion.
+    jwt({ token, user }) {
+      if (user) token.version = user.sessionVersion;
+      return token;
+    },
     // `sub` contient l'id de l'utilisateur en base, placé par Auth.js à la connexion.
     session({ session, token }) {
       if (token.sub) session.user.id = token.sub;
+      session.user.sessionVersion = Number(token.version ?? 0);
       return session;
     },
   },

@@ -10,7 +10,11 @@ import { hash } from "bcryptjs";
 import { prisma } from "../src/lib/prisma";
 
 const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
-assert.equal(new URL(BASE_URL).hostname, "localhost", "Tests en local seulement");
+assert.equal(
+  new URL(BASE_URL).hostname,
+  "localhost",
+  "Tests en local seulement",
+);
 
 const PASSWORD = "mot-de-passe-de-test";
 
@@ -18,12 +22,15 @@ class Client {
   private cookies = new Map<string, string>();
   userId = "";
 
+  constructor(private ip = "") {}
+
   async request(url: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
     headers.set(
       "cookie",
       [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
     );
+    if (this.ip) headers.set("x-forwarded-for", this.ip);
     const response = await fetch(BASE_URL + url, {
       ...init,
       headers,
@@ -90,7 +97,7 @@ before(async () => {
     await alice.send(
       "POST",
       `/api/applications/${ids.application}/interviews`,
-      { date: "2030-01-15T09:00:00+01:00", type: "HR" },
+      { date: "2030-01-15T09:00:00+01:00", type: "HR", mode: "ONSITE" },
     ),
   );
   ids.cvVersion = await created(
@@ -111,7 +118,7 @@ const targetedRequests = (): [string, string, unknown?][] => [
   [
     "POST",
     `/api/applications/${ids.application}/interviews`,
-    { date: "2030-02-01T09:00:00Z", type: "OTHER" },
+    { date: "2030-02-01T09:00:00Z", type: "TECHNICAL", mode: "REMOTE" },
   ],
   ["PATCH", `/api/interviews/${ids.interview}`, { notes: "piraté" }],
   ["GET", `/api/cv-versions/${ids.cvVersion}`],
@@ -187,7 +194,13 @@ test("sans connexion : 401 sur l'API, redirection sur les pages", async () => {
     headers: { "next-action": "abc" },
   });
   assert.equal(action.status, 401);
-  for (const url of ["/", "/login", "/login?mode=register"]) {
+  for (const url of [
+    "/",
+    "/login",
+    "/login?mode=register",
+    "/forgot-password",
+    "/reset-password",
+  ]) {
     assert.equal((await anonymous.request(url)).status, 200, url);
   }
 });
@@ -200,8 +213,59 @@ test("un cookie de session falsifié est refusé", async () => {
 });
 
 test("mauvais mot de passe ou e-mail inconnu : pas de session", async () => {
-  assert.equal(await new Client().login(emails[0], "mauvais-mot-de-passe"), undefined);
-  assert.equal(await new Client().login("inconnu@example.com", PASSWORD), undefined);
+  assert.equal(
+    await new Client().login(emails[0], "mauvais-mot-de-passe"),
+    undefined,
+  );
+  assert.equal(
+    await new Client().login("inconnu@example.com", PASSWORD),
+    undefined,
+  );
+});
+
+test("trop d'essais : bloqué même avec le bon mot de passe, sans gêner les autres", async () => {
+  const email = `test-${randomUUID()}@example.com`;
+  emails.push(email);
+  await prisma.user.create({
+    data: { email, passwordHash: await hash(PASSWORD, 12) },
+  });
+  const randomIp = () =>
+    `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join(".")}`;
+  const attackerIp = randomIp();
+
+  // Essais simultanés : aucun ne doit échapper au comptage. Par 5, car la base
+  // locale de Prisma n'accepte que 10 connexions.
+  for (let wave = 0; wave < 2; wave += 1) {
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        new Client(attackerIp).login(email, "mauvais-mot-de-passe"),
+      ),
+    );
+  }
+  assert.equal(await new Client(attackerIp).login(email, PASSWORD), undefined);
+  assert.equal(
+    (await new Client(randomIp()).login(email, PASSWORD))?.email,
+    email,
+  );
+});
+
+test("une session coupée est refusée partout, sans boucle de redirection", async () => {
+  const carol = new Client();
+  await createLoggedInUser(carol);
+  assert.equal((await carol.request("/api/applications")).status, 200);
+
+  await prisma.user.update({
+    where: { id: carol.userId },
+    data: { sessionVersion: { increment: 1 } },
+  });
+  assert.equal((await carol.request("/api/applications")).status, 401);
+  const dashboard = await (await carol.request("/dashboard")).text();
+  assert.ok(dashboard.includes("/login"));
+  const login = await carol.request("/login");
+  assert.equal(login.status, 200);
+  const loginPage = await login.text();
+  assert.ok(loginPage.includes('name="password"'));
+  assert.ok(!loginPage.includes("NEXT_REDIRECT"));
 });
 
 test("la session n'expose ni le hash ni un champ inattendu", async () => {
@@ -220,7 +284,10 @@ test("Alice peut lire, modifier et supprimer ses propres données", async () => 
 
 test("au passage à APPLIED, la date de candidature est remplie", async () => {
   const id = await created(
-    await alice.send("POST", "/api/applications", { company: "B", position: "S" }),
+    await alice.send("POST", "/api/applications", {
+      company: "B",
+      position: "S",
+    }),
   );
   const response = await alice.send("PATCH", `/api/applications/${id}`, {
     status: "APPLIED",
@@ -230,7 +297,10 @@ test("au passage à APPLIED, la date de candidature est remplie", async () => {
 
 test("l'historique enregistre chaque changement réel de statut", async () => {
   const id = await created(
-    await alice.send("POST", "/api/applications", { company: "C", position: "S" }),
+    await alice.send("POST", "/api/applications", {
+      company: "C",
+      position: "S",
+    }),
   );
   const url = `/api/applications/${id}`;
   await alice.send("PATCH", url, { status: "APPLIED" });
@@ -239,13 +309,119 @@ test("l'historique enregistre chaque changement réel de statut", async () => {
   await alice.send("PATCH", url, { status: "INTERVIEW" });
   const { statusChanges } = await (await alice.send("GET", url)).json();
   assert.deepEqual(
-    statusChanges.map(({ from, to }: { from: string; to: string }) => [from, to]),
+    statusChanges.map(({ from, to }: { from: string; to: string }) => [
+      from,
+      to,
+    ]),
     [
       ["APPLIED", "INTERVIEW"],
       ["TO_APPLY", "APPLIED"],
       [null, "TO_APPLY"],
     ],
   );
+});
+
+test("une relance est proposée 7 jours après, sans remplacer un choix", async () => {
+  const create = async (body: object) => {
+    const response = await alice.send("POST", "/api/applications", {
+      company: "D",
+      position: "S",
+      ...body,
+    });
+    return response.json();
+  };
+  const day = (value: string | null) => value && value.slice(0, 10);
+  const sent = { status: "APPLIED", appliedAt: "2026-12-28" };
+
+  assert.equal(day((await create(sent)).followUpAt), "2027-01-04");
+  assert.equal((await create({ ...sent, followUpAt: null })).followUpAt, null);
+  assert.equal(
+    day((await create({ ...sent, followUpAt: "2027-02-01" })).followUpAt),
+    "2027-02-01",
+  );
+
+  // Déplacement de la carte : À postuler, Postulé, puis Relancé.
+  const { id } = await create({});
+  const move = async (status: string) =>
+    (await alice.send("PATCH", `/api/applications/${id}`, { status })).json();
+  const applied = await move("APPLIED");
+  assert.equal(
+    new Date(applied.followUpAt).getTime() -
+      new Date(applied.appliedAt).getTime(),
+    7 * 24 * 60 * 60 * 1000,
+  );
+  await alice.send("PATCH", `/api/applications/${id}`, {
+    followUpAt: "2026-01-01",
+  });
+  assert.equal((await move("FOLLOWED_UP")).followUpAt, null);
+});
+
+test("ajouter un entretien fait avancer la candidature, jamais reculer", async () => {
+  for (const [before, after] of [
+    ["APPLIED", "INTERVIEW"],
+    ["OFFER", "OFFER"],
+  ]) {
+    const id = await created(
+      await alice.send("POST", "/api/applications", {
+        company: "E",
+        position: "S",
+        status: before,
+      }),
+    );
+    await created(
+      await alice.send("POST", `/api/applications/${id}/interviews`, {
+        date: "2030-01-15T09:00",
+        type: "HR",
+        mode: "REMOTE",
+      }),
+    );
+    const response = await alice.send("GET", `/api/applications/${id}`);
+    assert.equal((await response.json()).status, after);
+  }
+});
+
+test("l'heure d'un entretien est comprise dans le fuseau de l'utilisateur", async () => {
+  const id = await created(
+    await alice.send("POST", "/api/applications", {
+      company: "F",
+      position: "S",
+    }),
+  );
+  const add = async () => {
+    const response = await alice.send(
+      "POST",
+      `/api/applications/${id}/interviews`,
+      {
+        date: "2030-01-15T10:00",
+        type: "HR",
+        mode: "ONSITE",
+      },
+    );
+    return (await response.json()).date;
+  };
+  const setTimeZone = (timeZone: string) =>
+    prisma.user.update({ where: { id: alice.userId }, data: { timeZone } });
+
+  await setTimeZone("America/New_York");
+  assert.equal(await add(), "2030-01-15T15:00:00.000Z");
+  await setTimeZone("Asia/Tokyo");
+  assert.equal(await add(), "2030-01-15T01:00:00.000Z");
+});
+
+test("la route du cron refuse tout appel sans le bon secret", async () => {
+  for (const authorization of [
+    undefined,
+    "Bearer ",
+    "Bearer undefined",
+    "Bearer faux",
+  ]) {
+    const response = await fetch(`${BASE_URL}/api/cron/reminders`, {
+      headers: authorization ? { authorization } : {},
+    });
+    assert.equal(response.status, 401, authorization);
+  }
+  // Être connecté ne suffit pas.
+  assert.equal((await alice.request("/api/cron/reminders")).status, 401);
 });
 
 test("les liens dangereux ou invalides sont refusés", async () => {
@@ -263,7 +439,9 @@ test("les liens dangereux ou invalides sont refusés", async () => {
 test("chaque Server Action de l'application vérifie la session", () => {
   const root = path.join(import.meta.dirname, "../src/app/(app)");
   const actions = readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((file) => /\.tsx?$/.test(file) && !file.endsWith("logout-action.ts"))
+    .filter(
+      (file) => /\.tsx?$/.test(file) && !file.endsWith("logout-action.ts"),
+    )
     .map((file) => readFileSync(path.join(root, file), "utf8"))
     .filter((source) => source.includes('"use server"'))
     .flatMap((source) => source.split(/(?=export async function )/).slice(1));
@@ -283,11 +461,13 @@ test("chaque méthode de chaque route API est enveloppée par withUser", () => {
   const files = readdirSync(root, { recursive: true, encoding: "utf8" })
     .map((file) => file.replaceAll("\\", "/"))
     .filter((file) => /(^|\/)route\.tsx?$/.test(file))
-    .filter((file) => !file.startsWith("auth/"));
+    // Ces routes n'ont pas de session : Auth.js, et le cron protégé par CRON_SECRET.
+    .filter((file) => !/^(auth|cron)\//.test(file));
   assert.ok(files.length > 0);
   for (const file of files) {
     const source = readFileSync(path.join(root, file), "utf8");
-    const methods = /export\s+(?:const|async function|function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b([^(]*)/g;
+    const methods =
+      /export\s+(?:const|async function|function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b([^(]*)/g;
     const found = [...source.matchAll(methods)];
     assert.ok(found.length > 0, file);
     for (const [, method, rest] of found) {

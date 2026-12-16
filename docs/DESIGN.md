@@ -36,8 +36,12 @@ Le code est en anglais et l'interface en français. Les identifiants sont des `c
 | id | String | |
 | name, image | String? | Saisi à l'inscription, ou fourni par Google |
 | email | String, unique | Toujours en minuscules |
-| emailVerified | DateTime? | Requis par Auth.js |
+| emailVerified | DateTime? | Date de confirmation de l'adresse. Vide tant qu'elle n'est pas confirmée. |
+| emailReminders | Boolean | Rappel quotidien activé (oui par défaut) |
+| verificationSentAt | DateTime? | Dernier envoi de l'e-mail de confirmation |
+| timeZone | String? | Par exemple `Africa/Casablanca`. Vide jusqu'à la première visite. |
 | passwordHash | String? | Hash bcrypt. Vide pour un compte Google. Exclu par défaut de toutes les lectures. |
+| sessionVersion | Int | Augmenter ce nombre coupe toutes les sessions ouvertes (voir la section 6) |
 | createdAt, updatedAt | DateTime | |
 
 La table `Account`, imposée par Auth.js, contient le lien avec le compte Google. Il n'y a pas de table `Session` (voir la section 6).
@@ -80,10 +84,13 @@ Une ligne est écrite à la création, puis à chaque changement réel, dans la 
 |---|---|---|
 | id, applicationId | String | Candidature concernée |
 | date | DateTime avec fuseau | Jour et heure |
-| type | InterviewType | `HR` (RH), `TECHNICAL` (technique), `MANAGER`, `OTHER` (autre) |
-| location | String? | Adresse ou lien de visioconférence |
+| type | InterviewType | `HR` (RH) ou `TECHNICAL` (technique) |
+| mode | InterviewMode | `ONSITE` (présentiel) ou `REMOTE` (à distance) |
+| location | String? | Adresse, lien de visioconférence ou numéro de téléphone. Seules les adresses web deviennent des liens. |
 | notes | Text? | Préparation avant, compte rendu après |
 | createdAt, updatedAt | DateTime | |
+
+Ajouter un entretien fait passer une candidature « À postuler », « Postulé » ou « Relancé » au statut « Entretien ». Les autres statuts ne changent pas.
 
 Un entretien n'a pas de `userId` : son propriétaire est celui de la candidature. Une seule source évite toute incohérence.
 
@@ -97,6 +104,14 @@ Un entretien n'a pas de `userId` : son propriétaire est celui de la candidature
 | createdAt, updatedAt | DateTime | |
 
 Le contenu est du texte et non un PDF : l'IA peut le lire et le modifier, et aucun stockage de fichiers n'est nécessaire. En contrepartie, l'application ne gère pas la mise en page.
+
+### RateLimit (compteurs de tentatives)
+
+| Champ | Type | Remarque |
+|---|---|---|
+| key | String | Empreinte de l'adresse e-mail ou IP : ni l'une ni l'autre n'est lisible dans la base |
+| count | Int | Nombre de tentatives |
+| resetAt | DateTime | Fin de la période. Les compteurs expirés sont effacés par la tâche des rappels. |
 
 ### Suppressions et index
 
@@ -133,7 +148,8 @@ stateDiagram-v2
 - **Tous les changements sont permis**, même hors du parcours habituel, pour pouvoir corriger une erreur.
 - Au passage à `APPLIED`, `appliedAt` prend la date du jour si le champ est vide.
 - **Une relance est « à faire »** quand `followUpAt` est atteinte ou dépassée et que le statut est `APPLIED` ou `FOLLOWED_UP`.
-- **À confirmer** : proposer par défaut une relance 7 jours après la candidature, modifiable.
+- **Une relance est proposée 7 jours après la candidature**, dans le formulaire et quand une carte passe de « À postuler » à « Postulé ». Une date choisie ou effacée par l'utilisateur n'est jamais remplacée.
+- **Au passage à « Relancé »**, une date de relance atteinte est effacée : elle vient d'être faite.
 - Chaque changement est conservé dans l'historique (`StatusChange`).
 
 ### Statistiques
@@ -150,19 +166,23 @@ stateDiagram-v2
 |---|---|---|
 | `/` | Présentation | Non |
 | `/login` | Connexion et création de compte (`?mode=register`) | Non |
-| `/dashboard` | Statistiques et tableau Kanban. Relances à faire et prochains entretiens : étapes 3 et 4. | Oui |
+| `/dashboard` | Statistiques et tableau Kanban. Une relance à faire est signalée en rouge sur sa carte. | Oui |
 | `/applications` | Liste avec recherche, filtre par statut et tri par date | Oui |
 | `/applications/new` | Nouvelle candidature | Oui |
 | `/applications/[id]` | Détail, notes, historique, entretiens, accès à l'adaptation du CV | Oui |
 | `/applications/[id]/edit` | Modification | Oui |
-| `/interviews` | Entretiens à venir et passés | Oui |
+| `/interviews` | Mes prochains entretiens, puis les entretiens passés | Oui |
+| `/applications/[id]/interviews/new`, `/interviews/[id]/edit` | Ajout et modification d'un entretien | Oui |
+| `/settings` | Préférences : rappel quotidien et fuseau horaire | Oui |
+| `/verify-email` | Confirmation de l'adresse e-mail | Non |
+| `/forgot-password`, `/reset-password` | Demander un lien, puis choisir un nouveau mot de passe | Non |
 | `/cv` | Liste des versions du CV | Oui |
 | `/cv/[id]` | Édition d'une version | Oui |
 | `/applications/[id]/adapt-cv` | Choix d'un CV, proposition de l'IA, comparaison, enregistrement | Oui |
 
 **Chargement** : Next.js 16 active ici les *Cache Components*. La structure de la page s'affiche aussitôt et les données personnelles arrivent ensuite. Tout composant qui lit la session ou la base doit donc être placé dans un `<Suspense>`, sinon la construction échoue. Les données d'un utilisateur ne sont pas mises en cache côté serveur dans la v1.
 
-Les relances n'ont pas de page dédiée : elles seront en tête du tableau de bord, la première page vue après connexion. La v1 n'envoie ni e-mail ni notification.
+Les relances n'ont pas de page dédiée : elles sont signalées sur les cartes, dans la liste et par l'e-mail quotidien. La fiche d'une candidature au statut « Postulé » ou « Relancé » propose un e-mail de relance prérempli, à copier. L'application n'écrit jamais elle-même à une entreprise.
 
 ## 5. Routes API
 
@@ -176,6 +196,7 @@ Les relances n'ont pas de page dédiée : elles seront en tête du tableau de bo
 | `PATCH, DELETE /api/interviews/[id]` | Modifier ou supprimer un entretien |
 | `GET, POST /api/cv-versions` | Lister ou créer |
 | `GET, PATCH, DELETE /api/cv-versions/[id]` | Lire, modifier, supprimer |
+| `GET /api/cron/reminders` | Envoie les rappels du jour. Appelée par Vercel, protégée par `CRON_SECRET`. |
 | `POST /api/ai/adapt-cv` | Reçoit `applicationId` et `cvVersionId`, renvoie une proposition **sans l'enregistrer** |
 
 - Les pages lisent la base côté serveur. **L'interface écrit avec des Server Actions** : les types sont vérifiés du formulaire jusqu'à la base, et la page se met à jour sans code supplémentaire.
@@ -193,16 +214,53 @@ Les relances n'ont pas de page dédiée : elles seront en tête du tableau de bo
 - **Pas de fusion automatique** : si un compte avec mot de passe existe déjà pour une adresse, la connexion Google est refusée. L'adresse n'étant pas vérifiée à l'inscription, fusionner permettrait à quelqu'un de préparer un compte au nom d'une autre personne.
 - **Même message** pour une adresse inconnue et un mot de passe faux. La création de compte indique en revanche si une adresse est déjà utilisée.
 
+### Limites de tentatives
+
+| Action | Limite |
+|---|---|
+| Connexion, par adresse e-mail et adresse IP | 10 échecs en 15 minutes |
+| Connexion, par adresse e-mail | 50 échecs en 15 minutes |
+| Connexion, par adresse IP | 100 échecs en 15 minutes |
+| Création de compte, par adresse IP | 30 par heure |
+| Mot de passe oublié, par adresse IP | 20 par heure |
+| Mot de passe oublié, par adresse e-mail | 3 e-mails par heure |
+
+- **La limite stricte porte sur le couple e-mail et IP** : se tromper exprès sur le compte d'une autre personne ne la bloque pas chez elle. La limite par e-mail seul arrête une attaque venant de nombreuses adresses IP. Une telle attaque peut en revanche bloquer la connexion par mot de passe du compte visé ; choisir un nouveau mot de passe le débloque.
+- **Les limites par IP sont larges**, car toute une école peut partager la même adresse.
+- **La tentative est comptée avant de vérifier le mot de passe**, en une seule requête SQL : des essais simultanés n'échappent pas au comptage.
+- **Une connexion réussie ne compte pas.** Le message est le même que le compte existe ou non.
+- L'adresse IP vient des en-têtes fixés par Vercel. Sur un autre hébergement, le serveur placé devant l'application doit les remplacer, sinon un attaquant peut les inventer.
+- Les compteurs sont dans PostgreSQL : sur Vercel, les instances ne partagent pas leur mémoire.
+
+### Mot de passe oublié
+
+- **Même réponse** que le compte existe ou non. L'e-mail part après la réponse : sa durée ne révèle rien non plus.
+- **Le lien est valable 1 heure et ne sert qu'une fois.** Il est signé et lié au mot de passe actuel : dès que celui-ci change, tous les liens déjà envoyés cessent de fonctionner.
+- **Changer le mot de passe déconnecte tous les appareils**, y compris celui d'un éventuel intrus.
+- **Compte Google** : la même page permet de lui ajouter un mot de passe.
+- L'adresse est aussi confirmée, puisque la personne a reçu l'e-mail.
+- **En développement**, sans Resend, le lien est affiché dans le terminal.
+
+### Confirmation de l'adresse e-mail
+
+- **Après l'inscription**, un lien valable 24 heures est envoyé. La connexion reste possible sans confirmation, mais **aucun rappel ne part vers une adresse non confirmée**.
+- **Un clic sur un bouton est nécessaire** : certains antivirus ouvrent les liens des e-mails et confirmeraient un compte créé par quelqu'un d'autre.
+- **Le lien est signé** avec `AUTH_SECRET` et lié à l'utilisateur et à son adresse. Il n'y a donc pas de table de jetons.
+- **L'e-mail ne contient aucun texte saisi à l'inscription** : il pourrait servir à envoyer un message à une autre personne.
+- **Renvoi** : une fois toutes les 5 minutes, ou tout de suite si l'envoi a échoué.
+- **Google** : l'adresse est considérée comme confirmée, car Google l'a déjà vérifiée.
+- **En développement**, sans Resend, le lien est affiché dans le terminal.
+
 ### Session
 
 La session est un **JWT chiffré dans un cookie**. Auth.js ne prend pas en charge les sessions en base pour la connexion par mot de passe.
 
-1. À la connexion, le serveur crée un jeton contenant l'id, le nom et l'e-mail de l'utilisateur, puis le chiffre avec `AUTH_SECRET`.
+1. À la connexion, le serveur crée un jeton contenant l'id, le nom, l'e-mail et la version de session (`sessionVersion`) de l'utilisateur, puis le chiffre avec `AUTH_SECRET`.
 2. Le navigateur le garde dans un cookie `HttpOnly` (illisible en JavaScript), `SameSite=Lax` (non envoyé avec les requêtes d'écriture venant d'un autre site) et `Secure` en HTTPS.
-3. À chaque requête, le serveur déchiffre le cookie et en tire l'id, sans lire la base.
+3. À chaque requête, le proxy déchiffre le cookie, sans lire la base. La page, la route API ou la Server Action compare ensuite la version du cookie à celle de la base : si elles diffèrent, la session est refusée.
 4. La session expire après 7 jours sans activité.
 
-**Limite** : une session ne peut pas être révoquée à distance avant son expiration. Se déconnecter efface le cookie du navigateur utilisé, pas une copie de ce cookie. Changer `AUTH_SECRET` déconnecte tout le monde.
+**Révocation** : changer de mot de passe augmente `sessionVersion`, ce qui coupe toutes les sessions de l'utilisateur. En contrepartie, chaque page fait une petite lecture de plus en base. Se déconnecter efface seulement le cookie du navigateur utilisé : les autres appareils restent connectés. Changer `AUTH_SECRET` déconnecte tout le monde.
 
 La déconnexion recharge toute la page : Next.js garde en mémoire les dernières pages visitées, et un brouillon ne doit pas rester visible pour l'utilisateur suivant.
 
@@ -210,7 +268,7 @@ La déconnexion recharge toute la page : Next.js garde en mémoire les dernière
 
 | Niveau | Fichier | Rôle |
 |---|---|---|
-| Proxy | `src/proxy.ts` | Redirige vers `/login`, ou répond 401 sur l'API. Tout est privé sauf `/`, `/login` et `/api/auth/*`. Next.js 16 a renommé `middleware` en `proxy`. |
+| Proxy | `src/proxy.ts` | Redirige vers `/login`, ou répond 401 sur l'API. Tout est privé sauf `/`, `/login`, `/forgot-password`, `/reset-password`, `/verify-email`, `/api/auth/*` et `/api/cron/*` (protégé par `CRON_SECRET`). Next.js 16 a renommé `middleware` en `proxy`. |
 | Route API et Server Action | `src/lib/api.ts`, `src/lib/session.ts` | `withUser` ou `requireUser` vérifie de nouveau la session et fournit l'id de l'utilisateur. |
 | Données | `src/lib/data/` | Chaque requête SQL filtre par `userId`. |
 
@@ -221,17 +279,29 @@ Le troisième niveau bloque les attaques IDOR, où un utilisateur connecté remp
 - Un entretien est filtré par le propriétaire de sa candidature.
 - **L'objet d'un autre utilisateur renvoie 404**, et non 403, pour ne pas révéler qu'il existe.
 
-`npm run test:security` vérifie ces règles avec deux utilisateurs, et qu'aucune route API ou Server Action n'oublie de vérifier la session.
+`npm run test:security` vérifie ces règles avec deux utilisateurs, et qu'aucune route API ou Server Action n'oublie de vérifier la session. Il couvre aussi la limite de tentatives et la coupure des sessions.
 
 Les secrets restent côté serveur : aucune variable secrète ne porte le préfixe `NEXT_PUBLIC_`.
 
-### À faire avant l'ouverture au public
+### Rappel quotidien
 
-- Limiter le nombre de tentatives de connexion
-- Vérifier l'adresse e-mail à l'inscription
-- Permettre de réinitialiser un mot de passe oublié
+Chaque utilisateur reçoit son rappel vers 7 h, dans son fuseau horaire.
 
-Les deux derniers points demandent un service d'envoi d'e-mails.
+- **Contenu** : relances du jour, relances en retard et entretiens du lendemain. Une relance en retard revient chaque jour jusqu'à ce qu'elle soit faite, déplacée ou effacée. Sans rien à signaler, aucun e-mail ne part.
+- **Destinataires** : adresse confirmée et rappel activé dans `/settings`. Chaque rappel contient un lien vers ce réglage.
+- **Déclenchement** : l'offre gratuite de Vercel refuse une tâche répétée dans la journée, mais accepte 100 tâches quotidiennes. `vercel.json` en contient donc 24, une par heure UTC, qui appellent toutes `/api/cron/reminders`. À chaque appel, la route n'écrit qu'aux utilisateurs pour qui l'heure commencée est 7 h.
+- **Précision** : avec l'offre gratuite, l'appel arrive à un moment quelconque de l'heure, donc entre 7 h et 8 h. Dans les fuseaux décalés de 30 ou 45 minutes (Inde, Népal), le rappel peut arriver jusque vers 8 h 45.
+- **Protection** : la route exige `Authorization: Bearer <CRON_SECRET>`, que Vercel ajoute. Sans secret configuré, elle reste fermée.
+- **Pas de doublon** : Vercel peut déclencher deux fois la même tâche. Une clé par utilisateur et par jour empêche Resend d'envoyer deux fois le rappel.
+- **Échecs** : un envoi refusé n'arrête pas les autres. La route répond alors 500, visible dans Vercel. Vercel ne relance pas une tâche échouée : les relances reviennent le lendemain comme étant en retard, mais le rappel d'un entretien est perdu.
+- **Isolation** : `src/lib/data/reminders.ts` est le seul fichier qui lit les données de tous les utilisateurs. Il passe par le propriétaire de chaque candidature.
+
+### Fuseau horaire
+
+- Le fuseau du navigateur est enregistré à la première visite (`User.timeZone`). Il se change ensuite dans `/settings` et n'est plus jamais remplacé automatiquement.
+- Il sert aux heures d'entretien, à l'historique, à « aujourd'hui » et « demain », et à l'heure du rappel.
+- Un entretien est enregistré comme un instant précis. Après un changement de fuseau, l'heure affichée s'adapte et le moment réel reste le même.
+- Tant que le fuseau est inconnu, l'application utilise `Europe/Paris`.
 
 ## 7. Aide IA pour le CV
 
@@ -266,7 +336,7 @@ Les migrations sont dans `prisma/migrations` : `npm run db:migrate` en développ
 
 ## 9. Hors périmètre de la v1
 
-- Envoi automatique de candidatures ou de relances
+- Envoi automatique de candidatures ou de relances aux entreprises
 - Import automatique des offres
 - Export du CV en PDF
 - Lien entre une candidature et la version du CV envoyée (**à confirmer** : utile pour savoir quel CV a été envoyé, mais absent de la demande initiale)

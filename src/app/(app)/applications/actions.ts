@@ -74,6 +74,20 @@ export async function moveApplicationAction(
   return updated ? saved(updated.id) : NOT_FOUND;
 }
 
+// La relance prévue est faite : la candidature reste au statut « Relancé » jusqu'à
+// ce que l'utilisateur choisisse une nouvelle date ou un autre statut.
+export async function markFollowedUpAction(id: string): Promise<ActionResult> {
+  const { id: userId } = await requireUser();
+  const parsedId = idSchema.safeParse(id);
+  if (!parsedId.success) return INVALID;
+
+  const updated = await updateApplication(userId, parsedId.data, {
+    status: "FOLLOWED_UP",
+    followUpAt: null,
+  });
+  return updated ? saved(updated.id) : NOT_FOUND;
+}
+
 export async function deleteApplicationAction(
   id: string,
 ): Promise<ActionResult> {

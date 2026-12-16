@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getApplication } from "@/lib/data/applications";
+import { getTimeZone } from "@/lib/data/users";
 import { toDayInput } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
 import { ApplicationForm } from "../../application-form";
@@ -16,6 +17,7 @@ export default async function EditApplicationPage({
   const { id } = await params;
   const application = await getApplication(user.id, id);
   if (!application) notFound();
+  const timeZone = await getTimeZone(user.id);
 
   return (
     <>
@@ -25,6 +27,7 @@ export default async function EditApplicationPage({
       <ApplicationForm
         // Repart des valeurs enregistrées dès que la candidature a changé.
         key={application.updatedAt.toISOString()}
+        timeZone={timeZone}
         application={{
           id: application.id,
           values: {

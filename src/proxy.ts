@@ -6,7 +6,13 @@ import { SESSION_EXPIRED } from "@/lib/session-expired";
 const { auth } = NextAuth(authConfig);
 
 // Tout est privé par défaut : une nouvelle page est protégée sans rien ajouter ici.
-const PUBLIC_PATHS = new Set(["/", "/login"]);
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+]);
 
 // Premier filtre seulement. La vérification qui protège les données est faite
 // dans chaque route (src/lib/api.ts) et dans chaque requête (src/lib/data).
@@ -14,13 +20,11 @@ export const proxy = auth((request) => {
   const { pathname, search } = request.nextUrl;
   const isLoggedIn = Boolean(request.auth?.user?.id);
 
-  if (isLoggedIn && pathname === "/login" && request.method === "GET") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
   if (
     isLoggedIn ||
     PUBLIC_PATHS.has(pathname) ||
-    pathname.startsWith("/api/auth/")
+    pathname.startsWith("/api/auth/") ||
+    pathname.startsWith("/api/cron/") // Protégé par CRON_SECRET, pas par une session.
   ) {
     return NextResponse.next();
   }

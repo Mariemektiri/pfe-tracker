@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { getSessionUser } from "@/lib/session";
 import { loginWithGoogle } from "./actions";
 import { AuthForm } from "./auth-form";
 
@@ -25,6 +27,10 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 async function LoginPanel({
   searchParams,
 }: Pick<PageProps<"/login">, "searchParams">) {
+  // Ici et pas dans le proxy : lui ne sait pas si la session a été coupée, et
+  // renverrait sans fin vers le tableau de bord.
+  if (await getSessionUser()) redirect("/dashboard");
+
   const params = await searchParams;
   const mode = params.mode === "register" ? "register" : "login";
   const callbackUrl =
@@ -41,7 +47,17 @@ async function LoginPanel({
           {errorMessage(error)}
         </p>
       )}
+      {params.reset === "1" && (
+        <p role="status" className="text-sm">
+          Votre mot de passe est changé. Connectez-vous avec le nouveau.
+        </p>
+      )}
       <AuthForm key={mode} mode={mode} callbackUrl={callbackUrl} />
+      {mode === "login" && (
+        <Link href="/forgot-password" className="text-sm underline">
+          Mot de passe oublié ?
+        </Link>
+      )}
       <form action={loginWithGoogle}>
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <button className="w-full rounded-md border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700">

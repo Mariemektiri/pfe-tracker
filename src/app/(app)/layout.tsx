@@ -1,5 +1,11 @@
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
+import { getUserSettings } from "@/lib/data/users";
+import { requireUser } from "@/lib/session";
 import { LogoutButton } from "./logout-button";
+import { DetectTimeZone } from "./settings/detect-time-zone";
+import { VerifyEmailBanner } from "./settings/verify-email-banner";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -16,14 +22,49 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/applications" className="hover:underline">
             Candidatures
           </Link>
-          <div className="ml-auto">
+          <Link href="/interviews" className="hover:underline">
+            Entretiens
+          </Link>
+          <div className="ml-auto flex items-center gap-4">
+            <Link href="/settings" className="hover:underline">
+              Préférences
+            </Link>
             <LogoutButton />
           </div>
         </nav>
       </header>
+      <Suspense fallback={null}>
+        <AccountSetup />
+      </Suspense>
       <main className="flex w-full flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
         {children}
       </main>
+    </>
+  );
+}
+
+async function loadSettings() {
+  try {
+    const user = await requireUser();
+    return await getUserSettings(user.id);
+  } catch (error) {
+    unstable_rethrow(error); // Laisse passer la redirection vers /login.
+    // Une erreur ici échapperait à error.tsx, qui ne couvre pas ce fichier. Si la
+    // base est en panne, c'est la page elle-même qui l'affiche.
+    console.error(error);
+    return null;
+  }
+}
+
+async function AccountSetup() {
+  const settings = await loadSettings();
+  if (!settings) return null;
+  return (
+    <>
+      {!settings.timeZone && <DetectTimeZone />}
+      {!settings.emailVerified && settings.emailReminders && (
+        <VerifyEmailBanner email={settings.email} />
+      )}
     </>
   );
 }

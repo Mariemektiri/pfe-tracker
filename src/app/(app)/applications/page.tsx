@@ -3,7 +3,8 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
 import { errorText, mutedText, primaryButton } from "@/components/ui";
 import { listApplications } from "@/lib/data/applications";
-import { formatDay } from "@/lib/dates";
+import { getTimeZone } from "@/lib/data/users";
+import { dayIn, formatDay } from "@/lib/dates";
 import { applicationFiltersSchema } from "@/lib/schemas";
 import { requireUser } from "@/lib/session";
 import { ListFilters } from "./list-filters";
@@ -18,6 +19,7 @@ export default async function ApplicationsPage({
   const parsed = applicationFiltersSchema.safeParse(await searchParams);
   const filters = parsed.success ? parsed.data : {};
   const applications = await listApplications(user.id, filters);
+  const timeZone = await getTimeZone(user.id);
   const isFiltered = Boolean(
     filters.q || filters.status || filters.followUpDue === "true",
   );
@@ -87,7 +89,7 @@ export default async function ApplicationsPage({
                       )}
                     </td>
                     <td className="hidden py-3 whitespace-nowrap md:table-cell">
-                      {formatDay(application.createdAt)}
+                      {formatDay(dayIn(timeZone, application.createdAt))}
                     </td>
                   </tr>
                 ))}

@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test:security": "tsx --test tests/security.test.ts"
+    "test:security": "tsx --test tests/security.test.ts",
+    "test": "tsx --test tests/dates.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
@@ -26,6 +27,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
+    "resend": "^6.45.0",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },

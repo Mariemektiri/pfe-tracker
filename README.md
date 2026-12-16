@@ -36,6 +36,7 @@ Utiliser l'adresse `postgres://` affichée pour `DATABASE_URL` et `DIRECT_URL`, 
 | `npm run build` | Construction pour la production |
 | `npm run lint` | Vérification du style de code |
 | `npm run typecheck` | Vérification des types |
+| `npm test` | Tests des dates et des fuseaux horaires |
 | `npm run test:security` | Tests de connexion et d'isolation des données. L'application doit tourner sur le port 3000. |
 | `npm run db:migrate` | Créer et appliquer une migration après un changement du schéma |
 | `npm run db:deploy` | Appliquer les migrations existantes |

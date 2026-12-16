@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { LocalDateTime } from "@/components/local-date-time";
 import { StatusBadge } from "@/components/status-badge";
-import { mutedText } from "@/components/ui";
-import { INTERVIEW_TYPE_LABELS } from "@/lib/application-status";
-import { getApplication } from "@/lib/data/applications";
-import { formatDay } from "@/lib/dates";
+import { mutedText, secondaryButton } from "@/components/ui";
+import { AWAITING_REPLY, getApplication } from "@/lib/data/applications";
+import { getTimeZone } from "@/lib/data/users";
+import { formatDay, formatShortDateTime } from "@/lib/dates";
+import { buildFollowUpEmail } from "@/lib/follow-up-email";
 import { requireUser } from "@/lib/session";
+import { InterviewItem } from "../../interviews/interview-item";
 import { ApplicationControls } from "./application-controls";
+import { FollowUpEmail } from "./follow-up-email";
 
 export const metadata: Metadata = { title: "Candidature | PFE Tracker" };
 
@@ -19,8 +22,16 @@ export default async function ApplicationPage({
   const { id } = await params;
   const application = await getApplication(user.id, id);
   if (!application) notFound();
+  const timeZone = await getTimeZone(user.id);
 
   const { appliedAt, followUpAt, contact, offerUrl } = application;
+
+  const followUpEmail = buildFollowUpEmail({
+    company: application.company,
+    position: application.position,
+    appliedAt,
+    senderName: user.name,
+  });
 
   return (
     <>
@@ -58,6 +69,35 @@ export default async function ApplicationPage({
 
       <div className="grid gap-8 lg:grid-cols-[2fr_1fr]">
         <div className="flex flex-col gap-8">
+          <Section title="Entretiens">
+            {application.interviews.length > 0 && (
+              <ul className="flex flex-col gap-3">
+                {application.interviews.map((interview) => (
+                  <InterviewItem
+                    key={interview.id}
+                    interview={interview}
+                    timeZone={timeZone}
+                  />
+                ))}
+              </ul>
+            )}
+            <Link
+              href={`/applications/${id}/interviews/new`}
+              className={`self-start ${secondaryButton}`}
+            >
+              Ajouter un entretien
+            </Link>
+          </Section>
+          {AWAITING_REPLY.includes(application.status) && (
+            <Section title="E-mail de relance">
+              <FollowUpEmail
+                // Repart du modèle si une information qu'il contient a changé.
+                key={followUpEmail.subject + followUpEmail.body}
+                id={id}
+                template={followUpEmail}
+              />
+            </Section>
+          )}
           <Section title="Notes">
             <LongText text={application.notes} empty="Aucune note." />
           </Section>
@@ -85,27 +125,14 @@ export default async function ApplicationPage({
                   </div>
                   <p className={mutedText}>
                     {!from && "Ajout, "}
-                    <LocalDateTime date={changedAt} />
+                    <time dateTime={changedAt.toISOString()}>
+                      {formatShortDateTime(changedAt, timeZone)}
+                    </time>
                   </p>
                 </li>
               ))}
             </ol>
           </Section>
-          {application.interviews.length > 0 && (
-            <Section title="Entretiens">
-              <ul className="flex flex-col gap-3 text-sm">
-                {application.interviews.map((interview) => (
-                  <li key={interview.id}>
-                    {INTERVIEW_TYPE_LABELS[interview.type]},{" "}
-                    <LocalDateTime date={interview.date} />
-                    {interview.location && (
-                      <p className={mutedText}>{interview.location}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
         </div>
       </div>
     </>

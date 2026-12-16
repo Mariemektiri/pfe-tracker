@@ -1,7 +1,7 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getSessionUser } from "./session";
 
 export function apiError(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status });
@@ -22,12 +22,11 @@ export function withUser<Context>(
   ) => Promise<Response>,
 ) {
   return async (request: NextRequest, context: Context) => {
-    const session = await auth();
-    const userId = session?.user?.id;
-    if (!userId) return apiError(401, "UNAUTHENTICATED", "Connexion requise.");
+    const user = await getSessionUser();
+    if (!user) return apiError(401, "UNAUTHENTICATED", "Connexion requise.");
 
     try {
-      return await handler(request, userId, context);
+      return await handler(request, user.id, context);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return apiError(400, "INVALID_INPUT", z.prettifyError(error));

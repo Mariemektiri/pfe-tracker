@@ -1,4 +1,8 @@
-import type { ApplicationStatus, InterviewType } from "@/generated/prisma/enums";
+import type {
+  ApplicationStatus,
+  InterviewMode,
+  InterviewType,
+} from "@/generated/prisma/enums";
 
 // L'ordre du tableau est celui des colonnes du Kanban.
 export const STATUSES: {
@@ -23,6 +27,9 @@ export const statusInfo = (status: ApplicationStatus) => byValue[status];
 export const INTERVIEW_TYPE_LABELS: Record<InterviewType, string> = {
   HR: "RH",
   TECHNICAL: "Technique",
-  MANAGER: "Manager",
-  OTHER: "Autre",
+};
+
+export const INTERVIEW_MODE_LABELS: Record<InterviewMode, string> = {
+  ONSITE: "Présentiel",
+  REMOTE: "À distance",
 };

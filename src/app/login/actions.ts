@@ -1,13 +1,15 @@
 "use server";
 
-import { hash } from "bcryptjs";
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { signIn } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
+import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import { consume, getClientIp } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/schemas";
-
-const BCRYPT_COST = 12;
+import { sendVerificationEmail } from "@/lib/verify-email";
 
 export type FormState = { error: string } | null;
 
@@ -26,6 +28,15 @@ async function signInWithPassword(formData: FormData): Promise<FormState> {
     });
     return null;
   } catch (error) {
+    if (
+      error instanceof CredentialsSignin &&
+      error.code === "too_many_attempts"
+    ) {
+      return {
+        error:
+          "Trop de tentatives. Réessayez dans 15 minutes, ou choisissez un nouveau mot de passe.",
+      };
+    }
     if (error instanceof AuthError && error.type === "CredentialsSignin") {
       return { error: "E-mail ou mot de passe incorrect." };
     }
@@ -48,11 +59,19 @@ export async function register(
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  if (!(await consume("register-ip", getClientIp(await headers())))) {
+    return {
+      error: "Trop d'inscriptions depuis ce réseau. Réessayez dans une heure.",
+    };
+  }
+
   const { name, email, password } = parsed.data;
   try {
-    await prisma.user.create({
-      data: { name, email, passwordHash: await hash(password, BCRYPT_COST) },
+    const user = await prisma.user.create({
+      data: { name, email, passwordHash: await hashPassword(password) },
     });
+    // Après la réponse : une panne d'envoi ne bloque pas l'inscription.
+    after(() => sendVerificationEmail(user.id));
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

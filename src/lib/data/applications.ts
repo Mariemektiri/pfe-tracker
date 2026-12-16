@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
+import { addDays, dayIn, FOLLOW_UP_DELAY_DAYS } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import type {
   ApplicationCreate,
@@ -9,10 +10,11 @@ import type {
   ApplicationUpdate,
 } from "@/lib/schemas";
 import { nullIfNotFound } from "./owned";
+import { getTimeZone } from "./users";
 
 // Règle du dossier : chaque fonction reçoit `userId` et l'inclut dans le filtre SQL.
 
-const AWAITING_REPLY: ApplicationStatus[] = ["APPLIED", "FOLLOWED_UP"];
+export const AWAITING_REPLY: ApplicationStatus[] = ["APPLIED", "FOLLOWED_UP"];
 const REPLIED: ApplicationStatus[] = ["INTERVIEW", "OFFER", "REJECTED"];
 
 // Les candidatures sans date passent à la fin, quel que soit le sens du tri.
@@ -28,10 +30,6 @@ const ORDER_BY: Record<
   followUpAt_asc: { followUpAt: { sort: "asc", nulls: "last" } },
 };
 
-function today() {
-  return new Date(new Date().toISOString().slice(0, 10));
-}
-
 export type ApplicationSummary = Awaited<
   ReturnType<typeof listApplications>
 >[number];
@@ -41,7 +39,7 @@ export async function listApplications(
   filters: ApplicationFilters = {},
 ) {
   const { status, q, followUpDue, sort = "updatedAt_desc" } = filters;
-  const now = today();
+  const now = dayIn(await getTimeZone(userId));
   const applications = await prisma.application.findMany({
     where: {
       userId,
@@ -116,43 +114,76 @@ export async function getApplicationStats(userId: string) {
   return { byStatus, total, sent, replied, interviewed };
 }
 
-export function createApplication(userId: string, data: ApplicationCreate) {
+export async function createApplication(
+  userId: string,
+  data: ApplicationCreate,
+) {
   const status = data.status ?? "TO_APPLY";
-  const appliedAt = data.appliedAt ?? (status === "APPLIED" ? today() : null);
+  const appliedAt =
+    data.appliedAt ??
+    (status === "APPLIED" ? dayIn(await getTimeZone(userId)) : null);
+  // Seulement si le champ est absent : `null` veut dire « pas de relance ».
+  const followUpAt =
+    data.followUpAt === undefined && status === "APPLIED" && appliedAt
+      ? addDays(appliedAt, FOLLOW_UP_DELAY_DAYS)
+      : data.followUpAt;
   return prisma.application.create({
     data: {
       ...data,
       status,
       appliedAt,
+      followUpAt,
       userId,
       statusChanges: { create: { to: status } },
     },
   });
 }
 
-export function updateApplication(
+export async function updateApplication(
   userId: string,
   id: string,
   data: ApplicationUpdate,
 ) {
+  const now = dayIn(await getTimeZone(userId));
   return nullIfNotFound(
     prisma.$transaction(async (tx) => {
       const current = await tx.application.findUniqueOrThrow({
         where: { id, userId },
-        select: { status: true, appliedAt: true },
+        select: { status: true, appliedAt: true, followUpAt: true },
       });
-      const appliedAt =
+      const status = data.status ?? current.status;
+      const statusChanged = status !== current.status;
+      let appliedAt =
         data.appliedAt === undefined ? current.appliedAt : data.appliedAt;
-      const statusChanged =
-        data.status !== undefined && data.status !== current.status;
+      if (data.status === "APPLIED") appliedAt ??= now;
+
+      // Date de relance : le choix de l'utilisateur passe toujours en premier.
+      let { followUpAt } = data;
+      if (followUpAt === undefined && statusChanged) {
+        if (
+          current.status === "TO_APPLY" &&
+          status === "APPLIED" &&
+          appliedAt &&
+          !current.followUpAt
+        ) {
+          followUpAt = addDays(appliedAt, FOLLOW_UP_DELAY_DAYS);
+        } else if (
+          status === "FOLLOWED_UP" &&
+          current.followUpAt &&
+          current.followUpAt <= now
+        ) {
+          followUpAt = null; // La relance prévue vient d'être faite.
+        }
+      }
 
       return tx.application.update({
         where: { id, userId },
         data: {
           ...data,
-          ...(data.status === "APPLIED" && !appliedAt && { appliedAt: today() }),
+          appliedAt,
+          followUpAt,
           ...(statusChanged && {
-            statusChanges: { create: { from: current.status, to: data.status! } },
+            statusChanges: { create: { from: current.status, to: status } },
           }),
         },
       });
