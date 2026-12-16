@@ -1,0 +1,3 @@
+# Local development only: ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+app:
+  auth-secret: local-development-only-not-a-real-secret

@@ -1,0 +1,53 @@
+package com.pfetracker.service;
+
+import com.pfetracker.entity.User;
+import com.pfetracker.repository.UserRepository;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import org.springframework.stereotype.Service;
+
+/** "Today" and "10:00" depend on where the user is. */
+@Service
+class UserTime {
+
+    private static final ZoneId DEFAULT = ZoneId.of("Europe/Paris");
+
+    private final UserRepository users;
+
+    UserTime(UserRepository users) {
+        this.users = users;
+    }
+
+    LocalDate today(String userId) {
+        return LocalDate.now(zoneOf(userId));
+    }
+
+    /** "2026-12-20T10:00" is read in the user's time zone; with an offset, it is already exact. */
+    Instant parse(String userId, String date) {
+        boolean hasOffset = date.endsWith("Z") || date.indexOf('+') > 0 || date.lastIndexOf('-') > date.indexOf('T');
+        Instant instant = hasOffset
+                ? OffsetDateTime.parse(date).toInstant()
+                // When clocks go back, 2:30 exists twice. JavaScript takes the second one.
+                : LocalDateTime.parse(date).atZone(zoneOf(userId)).withLaterOffsetAtOverlap().toInstant();
+        return instant.truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    private ZoneId zoneOf(String userId) {
+        return users.findById(userId).map(User::getTimeZone).map(UserTime::zone).orElse(DEFAULT);
+    }
+
+    /** Browsers accept old names ("EST") and any letter case, which Java refuses by default. */
+    private static ZoneId zone(String name) {
+        try {
+            return ZoneId.of(name, ZoneId.SHORT_IDS);
+        } catch (DateTimeException e) {
+            return ZoneId.getAvailableZoneIds().stream()
+                    .filter(name::equalsIgnoreCase).findFirst().map(ZoneId::of).orElse(DEFAULT);
+        }
+    }
+}

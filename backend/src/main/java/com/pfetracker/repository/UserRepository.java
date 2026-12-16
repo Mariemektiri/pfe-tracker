@@ -11,6 +11,8 @@ public interface UserRepository extends Repository<User, String> {
 
     User save(User user);
 
+    User saveAndFlush(User user);
+
     Optional<User> findById(String id);
 
     Optional<User> findByEmail(String email);

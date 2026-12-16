@@ -14,6 +14,8 @@ public interface InterviewRepository extends Repository<Interview, String> {
 
     Interview save(Interview interview);
 
+    Interview saveAndFlush(Interview interview);
+
     // EntityGraph: loads the application in the same query, not one query per interview.
     @EntityGraph(attributePaths = "application")
     Optional<Interview> findByIdAndApplicationUserId(String id, String userId);

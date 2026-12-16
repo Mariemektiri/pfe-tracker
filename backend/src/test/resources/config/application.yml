@@ -1,0 +1,4 @@
+app:
+  url: https://app.example.com
+  auth-secret: local-test-only-0123456789abcdef0123
+  proxy-secret: proxy-secret-for-tests

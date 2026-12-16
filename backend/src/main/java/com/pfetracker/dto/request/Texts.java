@@ -1,5 +1,6 @@
 package com.pfetracker.dto.request;
 
+import java.util.Locale;
 import java.util.Optional;
 
 /** Cleans the text before validation, as the frontend does. */
@@ -25,6 +26,11 @@ final class Texts {
     /** An empty form field means "no value". */
     static Optional<String> emptyToNull(Optional<String> value) {
         return value == null ? null : value.map(Texts::trim).filter(text -> !text.isEmpty());
+    }
+
+    /** The same address must always give the same account: "A@x.com" and "a@x.com " are one person. */
+    static String email(String value) {
+        return value == null ? null : trim(value).toLowerCase(Locale.ROOT);
     }
 
     private static boolean isSpace(char c) {

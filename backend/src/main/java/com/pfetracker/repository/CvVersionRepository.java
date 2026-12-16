@@ -11,6 +11,8 @@ public interface CvVersionRepository extends Repository<CvVersion, String> {
 
     CvVersion save(CvVersion cvVersion);
 
+    CvVersion saveAndFlush(CvVersion cvVersion);
+
     Optional<CvVersion> findByIdAndUserId(String id, String userId);
 
     List<CvVersion> findByUserIdOrderByUpdatedAtDesc(String userId);

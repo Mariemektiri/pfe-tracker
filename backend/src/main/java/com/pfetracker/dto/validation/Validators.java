@@ -3,13 +3,15 @@ package com.pfetracker.dto.validation;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import java.net.IDN;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The rules of src/lib/schemas.ts that Java has no annotation for. Null is accepted: it is checked by @NotNull. */
+/** The rules of src/lib/schemas.ts that Java has no annotation for. Null is
+ * accepted by the optional ones: @NotNull checks it. */
 final class Validators {
 
     private static final Pattern DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
@@ -20,6 +22,9 @@ final class Validators {
             Pattern.compile("(?i)https?://(?:[^/?#@\\s]*@)?([^/?#:@\\s]+)(?::(\\d{1,5}))?(?:[/?#].*)?", Pattern.DOTALL);
     private static final Pattern DOMAIN =
             Pattern.compile("(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}");
+
+    private static final Pattern EMAIL = Pattern.compile(
+            "(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}");
 
     private Validators() {
     }
@@ -33,6 +38,30 @@ final class Validators {
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             return value == null || value.indexOf('\0') < 0;
+        }
+    }
+
+    static final class EmailAddressValidator implements ConstraintValidator<EmailAddress, String> {
+        @Override
+        public boolean isValid(String value, ConstraintValidatorContext context) {
+            return value != null && value.length() <= 254 && EMAIL.matcher(value).matches();
+        }
+    }
+
+    static final class NewPasswordValidator implements ConstraintValidator<NewPassword, String> {
+        @Override
+        public boolean isValid(String value, ConstraintValidatorContext context) {
+            if (value == null || value.length() < 12) return false;
+            if (value.indexOf('\0') >= 0) return refuse(context, "Caractère non autorisé.");
+            // bcrypt ignores everything after 72 bytes. An accented letter takes two.
+            return value.getBytes(StandardCharsets.UTF_8).length <= 72
+                    || refuse(context, "Le mot de passe est trop long (72 octets maximum).");
+        }
+
+        private static boolean refuse(ConstraintValidatorContext context, String message) {
+            context.disableDefaultConstraintViolation();
+            context.buildConstraintViolationWithTemplate(message).addConstraintViolation();
+            return false;
         }
     }
 

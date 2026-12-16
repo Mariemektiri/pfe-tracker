@@ -44,3 +44,15 @@ management:
     db:
       # A host that polls the health check would keep the Neon database awake.
       enabled: false
+
+app:
+  # Public address of the Next.js application: the only allowed CORS origin, and the base of redirects.
+  url: ${APP_URL:http://localhost:3000}
+  # No default: the application must not start with a secret that anyone can read here.
+  # Same value as in Next.js, so that both count the same login attempts.
+  auth-secret: ${AUTH_SECRET:}
+  # Shared with Next.js, which sends the visitor's IP address. Empty: that address is ignored.
+  proxy-secret: ${PROXY_SECRET:}
+  google: # Optional: without them, Google login does not exist.
+    client-id: ${AUTH_GOOGLE_ID:}
+    client-secret: ${AUTH_GOOGLE_SECRET:}

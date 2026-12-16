@@ -2,7 +2,7 @@
 
 Plan for moving the PFE Tracker backend out of Next.js into a Java 17 Spring Boot API in `/backend`, while the Next.js frontend stays almost unchanged.
 
-**Status, 16 December 2026:** phases 0 and 2 are done. The project in `/backend` starts, maps the existing tables and is tested, but has no API route yet. The live application still runs entirely on Next.js.
+**Status, 16 December 2026:** phases 0 and 2 are done. In `/backend`, login and the routes for applications, interviews and CV versions are written and tested (part of phases 3, 4 and 6). Nothing is deployed or connected to the frontend: the live application still runs entirely on Next.js.
 
 The inventory comes from the code at commit `4b52b35`. JSON examples and statuses marked "observed" come from a local run of that version on 16 December 2026.
 
@@ -20,9 +20,9 @@ The inventory comes from the code at commit `4b52b35`. JSON examples and statuse
 | # | Subject | Decision |
 |---|---|---|
 | 1 | Version | **Spring Boot 4.1** (4.1.3) on **Java 17**. Open-source support [ends on 31 July 2027](https://endoflife.date/spring-boot): plan the move to 4.2 or later before that date. |
-| 2 | Session | **Auth.js keeps the session and the cookie in Next.js.** Spring is an OAuth2 resource server: it validates a token and makes every authorization decision. See section 6. |
+| 2 | Session | **Spring owns login and the session**: password, Google, and two JWTs in `HttpOnly` cookies. Auth.js disappears. This replaces the first decision (Auth.js keeps the session). See section 6. |
 | 3 | AI analysis | **Asynchronous**: create a job, poll its status. See section 6. |
-| 4 | Hosting | **Recommended: Fly.io in Frankfurt**, next to the Neon database. To be confirmed. See section 6. |
+| 4 | Hosting | **Fly.io in Frankfurt**, next to the Neon database. See section 6. |
 | 5 | Production data | Checked on 16 December 2026: **one automatic demo account** (no password, 24-hour expiry) with its 10 sample applications. No real user. The plan keeps the data anyway, because it costs nothing. See section 8. |
 
 ## 2. Current API routes
@@ -159,16 +159,16 @@ All require a session, and all check the owner of the object.
 
 | Action | Input | Output | Auth and limits | Spring endpoint |
 |---|---|---|---|---|
-| `logout` | None | None | Works even without a valid session. Signs out all devices | **New** `POST /internal/auth/logout` |
-| `login` | Form: `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. Login limits (section 5) | **New** `POST /internal/auth/login` |
-| `register` | Form: `name`, `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. 30 per hour per IP | **New** `POST /internal/auth/register` |
-| `loginWithGoogle` | Form: `callbackUrl` | Redirect to Google | Public | **New** `POST /internal/auth/google`, called on return |
-| `startDemo` | None | Redirect to `/dashboard`, or `/login?error=DemoUnavailable` | Public. 20 per hour per IP, 500 per 24 h in total | **New** `POST /internal/auth/demo` |
-| `requestPasswordReset` | Form: `email` | `{sent: true}` or `{error}`. Same answer whether or not the account exists | Public. 20 per hour per IP, 3 per hour per e-mail | **New** `POST /internal/auth/password-reset-requests` |
-| `resetPasswordAction` | Form: `token`, `password` | `{invalidLink: true}`, `{error}`, or redirect to `/login?reset=1` | Public, signed link | **New** `POST /internal/auth/password-resets` |
-| `verifyEmailAction` | Form: `token` | `"verified"` or `"invalid"` | Public, signed link | **New** `POST /internal/auth/email-verifications` |
+| `logout` | None | None | Works even without a valid session. Signs out all devices | **New** `POST /api/auth/logout` ✅ |
+| `login` | Form: `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. Login limits (section 5) | **New** `POST /api/auth/login` ✅ |
+| `register` | Form: `name`, `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. 30 per hour per IP | **New** `POST /api/auth/register` ✅ |
+| `loginWithGoogle` | Form: `callbackUrl` | Redirect to Google | Public | **New** `GET /api/auth/signin/google?callbackUrl=…` ✅ |
+| `startDemo` | None | Redirect to `/dashboard`, or `/login?error=DemoUnavailable` | Public. 20 per hour per IP, 500 per 24 h in total | **New** `POST /api/auth/demo` |
+| `requestPasswordReset` | Form: `email` | `{sent: true}` or `{error}`. Same answer whether or not the account exists | Public. 20 per hour per IP, 3 per hour per e-mail | **New** `POST /api/auth/password-reset-requests` |
+| `resetPasswordAction` | Form: `token`, `password` | `{invalidLink: true}`, `{error}`, or redirect to `/login?reset=1` | Public, signed link | **New** `POST /api/auth/password-resets` |
+| `verifyEmailAction` | Form: `token` | `"verified"` or `"invalid"` | Public, signed link | **New** `POST /api/auth/email-verifications` |
 
-`/internal/*` is for the Next.js server only and must never be reachable through the public `/api/*` address.
+✅ = written in Spring. Spring also has `POST /api/auth/refresh`, which has no equivalent today.
 
 ### Data read directly by pages
 
@@ -176,8 +176,8 @@ These reads have no REST route today. Spring must provide them, or the pages can
 
 | Function | Returns | Proposed endpoint |
 |---|---|---|
-| `getSessionUser` | `{id, name, email}`, or null if the session was cut | `GET /internal/session` |
-| `getUserSettings`, `getTimeZone`, `isDemoUser` | `email`, `emailVerified`, `emailReminders`, `timeZone`, `demoExpiresAt` | `GET /api/me` |
+| `getSessionUser` | `{id, name, email}`, or null if the session was cut | `GET /api/me` ✅ |
+| `getUserSettings`, `getTimeZone`, `isDemoUser` | `email`, `emailVerified`, `emailReminders`, `timeZone`, `demoExpiresAt` | `GET /api/me` ✅ |
 | `getAccountSummary` | `email`, `hasPassword`, number of applications and CVs | `GET /api/me/summary` |
 | `getApplicationStats` | Totals, response rate, interviews obtained | `GET /api/me/stats` |
 | `listUserInterviews` | `{upcoming, past}`, each with its application | `GET /api/interviews` |
@@ -464,10 +464,11 @@ AI analysis, PDF upload and e-mails are off for these accounts. Expired accounts
 
 ```text
 Browser ──► Next.js (Vercel) ──────────────► Spring Boot API ──► PostgreSQL (Neon)
-            pages and forms                  rules, security        same tables
-            Server Actions, now thin         SQL, e-mails, AI
-            Auth.js: cookie + Google
-            /api/* forwarded to Spring
+            pages and forms                  login, session         same tables
+            Server Actions, now thin         rules, security
+            /api/* forwarded to Spring       SQL, e-mails, AI
+                                               ▲
+                                               └──► Google (login)
 ```
 
 ### What changes in the frontend
@@ -478,48 +479,62 @@ Browser ──► Next.js (Vercel) ──────────────►
 | `src/lib/data/*` | Same function names, arguments and return values. The inside becomes an HTTP call, and ISO strings are turned back into `Date` objects |
 | Server Actions | Same signatures. They call Spring, map the error, then call `revalidatePath` |
 | `src/lib/schemas.ts`, `src/lib/dates.ts` | Stay, for the forms and for display |
-| `/api/*` routes | Replaced by one catch-all route that forwards to Spring. `/api/auth/*` stays in Next.js |
+| `/api/*` routes | Replaced by one catch-all route that forwards to Spring, `/api/auth/*` included |
+| `src/auth.ts`, `src/proxy.ts` | Auth.js is removed. The proxy renews an expired access token before the page is rendered |
 
-**Why a forwarding route, and not a `rewrite` in `next.config.ts`?** The route must exchange the cookie for a token, which a `rewrite` cannot do.
+**Why a forwarding route, and not a `rewrite` in `next.config.ts`?** The route must add the visitor's address and a secret that proves it comes from Next.js, and drop the same headers when the browser sends them.
 
-### From the cookie to Spring: the token
+### Login and session
 
-The browser never sees this token. It only has the Auth.js cookie, which Spring never sees.
+Spring signs two JWTs (HS256) and puts each one in its own cookie. No session is stored on the server.
+
+| Cookie | Lasts | Use |
+|---|---|---|
+| `__Host-access_token` | 15 minutes | Opens the API |
+| `__Host-refresh_token` | 7 days, restarted at each renewal | Only obtains a new pair of tokens |
+| `__Host-google_login` | 10 minutes | Remembers a Google login in progress: `state`, `nonce`, PKCE secret, page to return to |
+
+All three are `HttpOnly`, `Secure`, `SameSite=Lax` and `Path=/`.
 
 ```text
-1. Browser ──cookie──► Next.js   decrypts the cookie (Auth.js): user id + session version
-2. Next.js                       signs a JWT valid for 60 seconds with its PRIVATE key
-3. Next.js ──Authorization: Bearer <JWT>──► Spring
-4. Spring                        checks the signature with the PUBLIC key, the date and the audience
-5. Spring ──► PostgreSQL         same session version? demo account? → roles
-6. Spring                        runs a query filtered by user id → data, or 404
+Password     1. POST /api/auth/login {email, password}
+             2. Count the attempt, then compare with the BCrypt hash
+             3. Answer {id, name, email} + the two cookies
+
+Google       1. GET /api/auth/signin/google → redirect to Google
+             2. GET /api/auth/callback/google?code=…&state=…
+             3. Check the state, exchange the code, check Google's ID token
+             4. Find or create the account → the two cookies, back to the page
+
+Request      1. Read the access cookie: signature, expiry, purpose
+             2. Load the user: same session version? → role
+             3. Run a query filtered by the user's id → data, or 404
+
+Expired      POST /api/auth/refresh with the refresh cookie → two new cookies, or 401
+Logout       Session version + 1 in the database, cookies erased
 ```
 
-Content of the token:
+| Claim | Use |
+|---|---|
+| `sub` | User id. No name or e-mail: a JWT is signed, not encrypted |
+| `sv` | Session version, compared with `User.sessionVersion` on each request. Logout and password change are therefore immediate, on every device |
+| `use` | `ACCESS`, `REFRESH` or `GOOGLE_LOGIN`: a token cannot serve another purpose |
+| `iat`, `exp` | Dates |
 
-| Claim | Example | Use |
-|---|---|---|
-| `iss`, `aud` | `pfe-tracker-web`, `pfe-tracker-api` | Who issued it, and for which API |
-| `sub` | `cmxqlsf4g0000k4utquho72q5` | User id. Absent in a call made before login |
-| `sv` | `0` | Session version read from the cookie |
-| `ip` | | Visitor's address, for rate limits |
-| `iat`, `exp` | 60 seconds apart | A stolen token is soon useless |
-| `scope` | `user` or `service` | `service` opens only the `/internal/auth/*` routes |
+**Roles** come from the database, never from the token: `ROLE_DEMO` when `demoExpiresAt` is set, otherwise `ROLE_USER`. AI analysis and PDF upload will require `ROLE_USER`.
 
-**How Spring validates it**
+**Ownership (IDOR)**: a role does not say who owns a row. Every service method receives the user id from the token and loads the object with a query that contains it. Another user's id gives 404, exactly like a missing one. A test runs every route that has an id with a second account, and fails if a new route is not in its list.
 
-1. Spring Security's resource server reads the `Authorization` header and checks the RS256 signature, the expiry and the audience. This needs configuration, not code: `public-key-location`, `jws-algorithms` and `audiences` under `spring.security.oauth2.resourceserver.jwt`.
-2. A small converter loads the user and compares `sv` with `User.sessionVersion`. If they differ (logout, password change, deleted account), the answer is 401. A JWT alone could not be cancelled; this check makes it possible.
-3. The converter gives the **roles from the database, never from the token**. The app has no role today, so two are enough: `ROLE_DEMO` when `demoExpiresAt` is set, otherwise `ROLE_USER`. AI analysis and PDF upload require `ROLE_USER`.
-4. **Ownership (IDOR)**: a role does not say who owns a row. Each repository method takes the user id from the token and filters by it. Another user's id gives 404, exactly like a missing one.
+**The browser must keep talking to Next.js only.** Vercel and Fly.io are two different sites: cookies set directly by the API would be third-party cookies, which browsers block or restrict. Through the forwarding route, they belong to the application's own address. The alternative is a custom domain with `app.` and `api.` subdomains. CORS accepts the address of Next.js and nothing else, and also refuses writes sent by another site.
 
-**Why two keys?** With a key pair, Spring can check tokens but not create them: a leak from Spring does not allow impersonation. The private key stays in Vercel. **Anyone who has it can act as any user**, so it must never appear in the browser or in logs. Replacing it means changing both servers, with a short interruption.
+**What this decision costs**, compared with keeping Auth.js:
 
-The forwarding route builds its requests itself: it drops identity, IP and cookie headers sent by the browser, and refuses `/internal/*`. CORS stays closed, since no browser calls Spring.
+- **Everyone signs in again** on the day of the switch, because the cookies are different. Accounts and passwords do not change. Going back signs everyone out too.
+- Login must switch **first**, not in phase 6, because every other module needs the session. The demo button must be ready at the same time.
+- Until the last module has moved, the modules left in Next.js must accept Spring's access cookie. They have the same `AUTH_SECRET`, so they can check it.
+- The login code is now ours to maintain.
 
-**Login.** Auth.js calls Spring, which checks the password and the limits and returns the user. For Google, Auth.js sends Google's signed ID token, which Spring **verifies itself** before finding or creating the account.
-
-The cookie does not change, so **nobody is signed out** by the migration.
+**Known limit:** refresh tokens are not tracked one by one. A stolen one works until the next logout or password change, and its thief can renew it. Detecting the theft needs a table of sessions.
 
 ### AI analysis as a background job
 
@@ -558,7 +573,7 @@ Fly.io estimate for Frankfurt: 1 GB costs $7.73 there and $6.70 in the cheapest 
 
 **Measured on the real project** (Docker, 1 CPU, 512 MB): the app uses **316 MB** after 300 requests, and takes **about 50 seconds to start** on this machine. So 512 MB is enough for now, but a host that sleeps would make the first visitor wait more than a minute. It must stay on.
 
-**Recommendation: Fly.io, Frankfurt, one 512 MB machine always on** (`auto_stop_machines = "off"`).
+**Choice: Fly.io, Frankfurt, one 512 MB machine always on** (`auto_stop_machines = "off"`).
 
 - Same region as the database, and the lowest price for a service that never sleeps.
 - It should fit in the $5 of free monthly usage. **Careful:** [above $5](https://docs.fly.io/about/free-plan), the whole month is billed from the first cent, not just the excess. Watch the first month.
@@ -594,20 +609,25 @@ Done before phase 1, which it does not depend on. In `/backend`:
 
 How the code is organised: [backend/README.md](../backend/README.md).
 
-### Phase 3: Deployment, security and first module (CV versions)
+### Phase 3: Deployment, login and first module (CV versions)
+
+Written and tested in `/backend` ✅: login, registration, Google, tokens, roles, CORS, rate limits, error format, CV versions.
+
+Remaining:
 
 - Create the Fly.io service, with a `Dockerfile` and two database roles: one for Flyway, and one for the app that cannot change tables.
 - Make Flyway the owner of the schema (section 8). It comes this early because phase 7 needs a new table.
-- Add the token: signature in Next.js, resource server, `sessionVersion` check and roles in Spring, forwarding route, HTTP client in `src/lib/data`.
-- Add the controllers, services and error handler for CV versions: the smallest module, with the fewest rules.
+- Port the demo account to Spring.
+- In Next.js: the forwarding route, the renewal in `src/proxy.ts`, the login forms, the HTTP client in `src/lib/data`, and a `requireUser()` that reads the new cookie. Remove Auth.js.
 - Measure page times against the current version.
 
 **Done when:** contract and access-control tests pass through Spring, and the added delay is acceptable. **If it is not, stop here:** little has been spent.
 
 ### Phase 4: Applications, interviews, sent CVs, statistics
 
+Written and tested ✅: the existing routes for applications and interviews, reading a PDF, the rate-limit table. Remaining: PDF upload and deletion, statistics, lists for the pages, and the switch.
+
 - Migrate them together, because an interview can change an application's status.
-- Port the rate-limit table first: PDF uploads use it.
 - Port the tests for dates, statistics and access control to JUnit.
 
 **Done when:** contract tests and Playwright pass with this group on Spring.
@@ -619,13 +639,14 @@ How the code is organised: [backend/README.md](../backend/README.md).
 
 **Done when:** an export made by Spring equals an export made by the old code for the same account, except `exportedAt`.
 
-### Phase 6: Login, registration, e-mail links, demo
+### Phase 6: E-mail links
 
-- Port login, registration, signed links, their e-mails, Google and the demo data.
+Login and registration moved to phase 3.
+
+- Port the signed links (confirm the address, new password) and their e-mails.
 - Reuse `AUTH_SECRET` and the exact signature format, so links already sent still work and going back stays possible.
-- Remove the Prisma adapter from Auth.js.
 
-**Done when:** accounts created by the old code can log in through Spring, and the reverse.
+**Done when:** a link created by the old code works in Spring, and the reverse.
 
 ### Phase 7: AI analysis, as a background job
 
@@ -652,14 +673,13 @@ How the code is organised: [backend/README.md](../backend/README.md).
 
 | Variable | Next.js | Spring |
 |---|---|---|
-| `AUTH_SECRET` | Yes, cookie | Yes, e-mail links and rate-limit keys |
-| `AUTH_GOOGLE_ID` | Yes | Yes, to verify Google's token |
-| `AUTH_GOOGLE_SECRET` | Yes | No |
+| `AUTH_SECRET` | Yes until phase 9, to check the access cookie. **Same value in both** | Yes: tokens, e-mail links and rate-limit keys |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Removed with Auth.js | Yes. The return address registered at Google does not change |
 | `DATABASE_URL`, `DIRECT_URL` | Removed in phase 9 | Yes, as `DATABASE_JDBC_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`, with the **direct** address: Spring has its own small pool |
-| `ANTHROPIC_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`, `CRON_SECRET` | Removed in phase 9 | Yes |
+| `APP_URL` | Removed in phase 9 | Yes: the only CORS origin, and the base of redirects |
+| `ANTHROPIC_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` | Removed in phase 9 | Yes |
 | New: Spring address | Yes | No |
-| New: token **private** key | Yes | No |
-| New: token **public** key | No | Yes |
+| New: `PROXY_SECRET` | Yes | Yes. Proves that the visitor's address was sent by Next.js |
 
 ## 8. Existing data
 
@@ -748,11 +768,11 @@ These differences are known in advance. Each one needs a contract test.
 | Trap | Today | Default in Java |
 |---|---|---|
 | Milliseconds | `…T00:00:00.000Z` | `…T00:00:00Z` for a whole second (checked). **Handled** in `JsonConfig` |
-| `PATCH {}` | Changes `updatedAt` (observed), which is the default sort order | Hibernate writes nothing if nothing changed. **Handled** by `touch()`, to call in each update service |
+| `PATCH {}` | Changes `updatedAt` (observed), which is the default sort order | Hibernate writes nothing if nothing changed. **Handled** by `touch()`, called by each update service |
 | Absent, `null` or `""` in a `PATCH` | Three different meanings | A simple Java object cannot tell absent from `null`. **Handled** with `Optional` fields |
 | Unknown body field | 400 | Often ignored. **Handled**: refused, like a number sent for a text |
-| Hour that exists twice when clocks go back, `2026-10-25T02:30` in Paris | Second one, `01:30Z` (checked) | First one, `00:30Z` (checked). Needs the "later offset" option |
-| Time zone names | Accepts `europe/paris` and `EST` (checked) | Both refused by `ZoneId.of` (checked with Java 25) |
+| Hour that exists twice when clocks go back, `2026-10-25T02:30` in Paris | Second one, `01:30Z` (checked) | First one, `00:30Z` (checked). **Handled** in `UserTime` |
+| Time zone names | Accepts `europe/paris` and `EST` (checked) | Both refused by `ZoneId.of` (checked with Java 25). **Handled** in `UserTime` |
 | Text length | Counted as JavaScript does, in UTF-16 units | `String.length()` is the same, but passwords are limited in **bytes** |
 | Text comparison of CV extracts | Unicode-aware regular expressions | Java needs its Unicode options turned on |
 
@@ -762,11 +782,13 @@ Our own French messages must stay identical, because the UI shows some of them. 
 
 | Risk | Prevention |
 |---|---|
-| The Spring address is public on the internet | Refuse every request without a valid token, except the health check (already the case) |
-| The token's private key leaks | Keep it only in Vercel, marked as secret. Replace both keys at the first doubt |
+| The Spring address is public on the internet | Refuse every request without a valid token, except the health check and the login routes (already the case) |
+| `AUTH_SECRET` leaks: anyone who has it can create a token for any user | Mark it as secret on both hosts. Replacing it signs everyone out and cancels the e-mail links |
+| A script injected in a page (XSS) | It cannot read the `HttpOnly` cookies, but it can act while the page is open. Keep the Content-Security-Policy of `next.config.ts` |
+| Another site sends a request with the user's cookies (CSRF) | `SameSite=Lax`, and any request with a foreign `Origin` is refused |
 | A role is checked but not the owner | Both are needed. The repositories have no method without `userId` for user data |
-| Wrong visitor IP: all visitors share the Next.js server's IP, and one attacker blocks every login | Send the IP inside the signed token, and test the limits with two addresses |
-| Existing passwords stop working | Current Spring Security accepts `$2b$` hashes, but defaults to cost 10 and `$2a$`: set `$2b$` and cost 12. Test real hashes, with accents too |
+| Wrong visitor IP: all visitors share the Next.js server's IP, and one attacker blocks every login | Next.js sends the address with `PROXY_SECRET`. Without that secret, the header is ignored. If the variable is forgotten, all visitors share one limit |
+| Existing passwords stop working | Current Spring Security accepts `$2b$` hashes, but defaults to cost 10 and `$2a$`: `$2b$` and cost 12 are set. **Tested** with a hash made by the current code |
 | Passwords over 72 bytes | Current Spring Security refuses to **hash** them but still **checks** them. Keep validating before hashing |
 | Secrets in two places | Replace the keys that leave Next.js once phase 9 is done |
 
@@ -786,7 +808,6 @@ Our own French messages must stay identical, because the UI shows some of them. 
 ## 10. Not verified
 
 - The real delay between Vercel, Fly.io and Neon, and the exact Fly.io price for 512 MB in Frankfurt.
-- Fly.io, the two database roles and the token: designed here, not built yet.
-- Claude, Resend and Google with real keys: they have not been tested in the **current** version either. Test them before migrating, or a failure could come from either side.
-- How Auth.js behaves without its Prisma adapter for Google accounts, especially the error shown when a password account already uses the same e-mail. To be checked at the start of phase 6.
-- Whether Prisma's search treats `%` and `_` as ordinary characters. The contract test must record today's behaviour.
+- Fly.io, the two database roles and the forwarding route: designed here, not built yet.
+- Claude, Resend and Google with real keys: they have not been tested in the **current** version either. Spring's Google login was tested against a local server that plays Google's role. Test them before migrating, or a failure could come from either side.
+- The new cookies in a real browser. Safari is said to refuse `Secure` cookies on `http://localhost`: use Chrome or Firefox in development.

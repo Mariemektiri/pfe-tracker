@@ -2,6 +2,7 @@ package com.pfetracker.repository;
 
 import com.pfetracker.entity.RateLimit;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +22,14 @@ public interface RateLimitRepository extends Repository<RateLimit, String> {
             RETURNING r."count"
             """)
     int consume(String key, int seconds);
+
+    @Modifying
+    @Query("delete from RateLimit r where r.key = :key")
+    int deleteByKey(String key);
+
+    @Modifying
+    @Query("update RateLimit r set r.count = r.count - 1 where r.key in :keys and r.count > 0")
+    int giveBack(Collection<String> keys);
 
     @Modifying
     @Query("delete from RateLimit r where r.resetAt < :now")

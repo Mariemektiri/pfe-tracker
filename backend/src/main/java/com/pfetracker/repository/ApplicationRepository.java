@@ -17,6 +17,9 @@ public interface ApplicationRepository extends Repository<Application, String> {
 
     Application save(Application application);
 
+    /** Writes at once, so that the dates in the answer are those of the database. */
+    Application saveAndFlush(Application application);
+
     Optional<Application> findByIdAndUserId(String id, String userId);
 
     /**
