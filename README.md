@@ -27,22 +27,29 @@ A PFE search means many applications running at the same time, each at a differe
 
 ## Screenshots
 
-<!-- Save the images in docs/screenshots/, then replace each "Screenshot coming soon" line with the image line in the comment above it. -->
+Taken in the demo: every company, person and figure is fictional. The interface is in French.
+
+![Home page with a preview of the board](docs/screenshots/home.png)
 
 ### Dashboard
 
-<!-- ![Kanban board with statistics](docs/screenshots/dashboard.png) -->
-_Screenshot coming soon_
+What to do now comes first, then the statistics and the Kanban board. Yellow marks a follow-up that is due.
+
+![To-do list, statistics and Kanban board](docs/screenshots/dashboard.png)
 
 ### Application details
 
-<!-- ![Application with its interviews and history](docs/screenshots/application.png) -->
-_Screenshot coming soon_
+![Application with its interviews and history](docs/screenshots/application.png)
 
 ### AI analysis of a CV
 
-<!-- ![Skills found and missing for an offer](docs/screenshots/cv-analysis.png) -->
-_Screenshot coming soon_
+This sample was written by hand for the demo. It shows how an analysis is presented, not an actual AI answer.
+
+![Skills found and missing for an offer](docs/screenshots/cv-analysis.png)
+
+### On a phone
+
+<img src="docs/screenshots/mobile.png" alt="Dashboard on a phone, with the menu at the bottom" width="300">
 
 ## Architecture
 
