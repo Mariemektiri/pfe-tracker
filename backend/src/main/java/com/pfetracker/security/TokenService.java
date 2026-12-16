@@ -85,9 +85,13 @@ public class TokenService {
         }
     }
 
-    /** False after a logout or a password change: both increase the number stored in the database. */
+    /**
+     * False after a logout or a password change: both increase the number stored in the database. False
+     * also for a demo older than 24 hours, even if the scheduled cleanup has not deleted it yet.
+     */
     public static boolean isCurrent(Jwt token, User user) {
         Number version = token.getClaim(SESSION_VERSION);
-        return version != null && version.intValue() == user.getSessionVersion();
+        return version != null && version.intValue() == user.getSessionVersion()
+                && (user.getDemoExpiresAt() == null || user.getDemoExpiresAt().isAfter(Instant.now()));
     }
 }

@@ -30,6 +30,19 @@ spring:
       fail-on-unknown-properties: true
       # Absent fields stay null, so that a PATCH can tell them from fields set to null.
       use-null-for-missing-reference-values: true
+  mail: # Optional: without SMTP_HOST, no reminder is sent. With Resend: smtp.resend.com.
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:resend}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      # Refuses to send the password over a connection that is not encrypted.
+      mail.smtp.starttls.required: true
+      # Without limits, a silent mail server would block the job forever.
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
 
 server:
   port: ${PORT:8090}
@@ -41,6 +54,8 @@ management:
       exposure:
         include: health
   health:
+    mail:
+      enabled: false # The API works without e-mails.
     db:
       # A host that polls the health check would keep the Neon database awake.
       enabled: false
@@ -56,3 +71,11 @@ app:
   google: # Optional: without them, Google login does not exist.
     client-id: ${AUTH_GOOGLE_ID:}
     client-secret: ${AUTH_GOOGLE_SECRET:}
+  anthropic:
+    api-key: ${ANTHROPIC_API_KEY:} # Optional: without it, the analysis answers "not configured".
+    base-url: https://api.anthropic.com
+  # Sender of the reminders, such as "PFE Tracker <rappels@example.com>".
+  email-from: ${EMAIL_FROM:}
+  jobs: # Seconds, minutes, hours, day, month, weekday. "-" turns a job off.
+    reminders: ${REMINDERS_CRON:0 5 * * * *}
+    cleanup: ${CLEANUP_CRON:0 5 * * * *}

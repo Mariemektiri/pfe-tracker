@@ -38,6 +38,12 @@ public abstract class Timestamped {
         updatedAt = now();
     }
 
+    /** For the demo, whose applications look several weeks old. To call before saving. */
+    public void setDates(Instant createdAt, Instant updatedAt) {
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

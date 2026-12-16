@@ -42,7 +42,7 @@ const normalize = (text: string) =>
 
 // Mot entier : « Java » ne se trouve ni dans « JavaScript », ni « C » dans « C++ ».
 function containsWords(source: string, words: string) {
-  const escaped = words.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+  const escaped = words.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   return new RegExp(
     `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}+#])`,
     "u",

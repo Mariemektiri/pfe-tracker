@@ -2,24 +2,24 @@
 
 Spring Boot 4.1 API that will replace the backend of the Next.js application, module by module. The plan is in [docs/MIGRATION.md](../docs/MIGRATION.md).
 
-**Today:** login, applications, status history, interviews, statistics and CV versions work through the API. The frontend does not use it yet.
+**Today:** login, applications, status history, interviews, statistics, CV versions, AI analysis, reminders, demo, export and account deletion work through the API. The frontend does not use it yet.
 
 ## Run it
 
 You need JDK 17 or later and Docker. In this folder:
 
 ```bash
-docker compose up -d      # PostgreSQL 18 on port 5433
+docker compose up -d      # PostgreSQL 18 on port 5433, and a fake mailbox on http://localhost:8025
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local    # API on port 8090, creates the tables
 ```
 
 On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`, and put quotes around `"-Dspring-boot.run.profiles=local"`. Then open http://localhost:8090/actuator/health: the answer contains `"status":"UP"`. Other addresses answer 401 until you log in.
 
-The `local` profile only provides a development `AUTH_SECRET`. Without it or a real secret, the application refuses to start.
+The `local` profile provides a development `AUTH_SECRET` and sends the e-mails to the fake mailbox. Without this profile or a real secret, the application refuses to start.
 
 Stop the database with `docker compose down`. Add `-v` to erase its data too.
 
-Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker. The rules alone, without Docker: `./mvnw test -Dtest="*ServiceTest,UserTimeTest"`.
+Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker. The rules alone, without Docker: `./mvnw test -Dtest="*ServiceTest,UserTimeTest,CvQuotesTest"`.
 
 | Variable | Default (docker-compose) |
 |---|---|
@@ -30,6 +30,10 @@ Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in D
 | `APP_URL` | `http://localhost:3000`. The only address allowed by CORS |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Empty: no Google login |
 | `PROXY_SECRET` | Empty: the visitor's address sent by Next.js is ignored |
+| `ANTHROPIC_API_KEY` | Empty: the analysis answers 503 "not configured" |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Empty host: no e-mail. Port `587`, user `resend`. With Resend: `smtp.resend.com` and the API key as password |
+| `EMAIL_FROM` | Empty: no e-mail. Example: `PFE Tracker <rappels@example.com>` |
+| `REMINDERS_CRON`, `CLEANUP_CRON` | `0 5 * * * *`: every hour, at five past. `-` turns a job off |
 
 > Never point it at a database that already has the tables: Spring refuses to start. The correct way to do it is in [section 8 of the migration plan](../docs/MIGRATION.md#8-existing-data).
 
@@ -54,6 +58,39 @@ curl -i localhost:8090/api/auth/register -H "Content-Type: application/json" \
 
 The code is in `security`: `SecurityConfig` (what is public, CORS, Google), `TokenService` (signs and checks), `AuthCookies` (writes the cookies), `UserAuthenticationConverter` (compares the token with the database on each request).
 
+## AI analysis
+
+| Route | Answer |
+|---|---|
+| `POST /api/applications/{id}/analyses` `{cvVersionId, offerText}` | 202 and a job. The work has not been done yet |
+| `GET /api/analysis-jobs/{id}` | `QUEUED`, `RUNNING`, `SUCCEEDED` (with `analysisId`) or `FAILED` (with `error`) |
+| `GET /api/applications/{id}/analyses/{analysisId}` | The saved analysis |
+| `GET /api/me/analysis-quota` | Attempts left, date of the next ones, and whether a key is set |
+
+Claude can take almost three minutes, so the request only creates a job and two background threads do the work.
+
+**Against invented experience, there are two protections.** The prompt (`resources/ai/system-prompt.txt`) forbids it and requires exact extracts of the CV as proof. Then `CvQuotes` searches for each extract in the CV, and lists those it does not find in `unknownQuotes`, so that the page can warn the user. This proves that the extracts are real, not that every sentence is true.
+
+**The limit** is 5 analyses per user and 200 in total, per 24 hours, with Bucket4j. Think of a bucket of 5 tokens: an analysis takes one, and it is filled again every 24 hours. The token is taken before the call, and given back if the service fails. The buckets are in PostgreSQL: a restart does not reset them.
+
+## Scheduled jobs
+
+`ScheduledJobs` starts both, every hour:
+
+- **Reminders:** writes to the users for whom it is now 7 a.m., about today's and late follow-ups and tomorrow's interviews. Only with a confirmed address and reminders turned on. At most one e-mail per day.
+- **Cleanup:** deletes the demos older than 24 hours and the expired counters, and fails the analyses lost by a restart.
+
+To see a reminder locally, set `REMINDERS_CRON="*/30 * * * * *"`, choose a time zone where it is now 7 a.m. for your user and fill in `emailVerified` in the database. The e-mail appears on http://localhost:8025.
+
+## Demo and account
+
+| Route | Answer |
+|---|---|
+| `POST /api/auth/demo` `{timeZone}` (optional) | 201 and the cookies of a new private account with fictional data (`resources/demo/demo.json`). Refused and deleted after 24 hours |
+| `GET /api/me/summary` | What the account contains |
+| `GET /api/me/export` | All the user's data, as a JSON file. No password hash and no PDF |
+| `DELETE /api/me` `{confirmation}` | 204. The confirmation is the password, or the e-mail address for a Google account |
+
 ## Lists and errors
 
 Without parameters, a list is returned whole. `?page=1&size=20` returns one page, and the `X-Total-Count` header gives the total. Details: [pagination in the migration plan](../docs/MIGRATION.md#pagination-in-spring).
@@ -64,10 +101,13 @@ Errors always look like `{"error":{"code":"NOT_FOUND","message":"Élément intro
 |---|---|
 | 400 | Invalid field, parameter or JSON |
 | 401 | Not signed in |
-| 403 | Signed in, but the role does not allow it. No route needs it yet |
+| 403 | Signed in, but the role does not allow it: an AI analysis in the demo |
 | 404 | Unknown object, **or one that belongs to someone else** |
 | 405 | Wrong method. No body, as in the Next.js API |
+| 409 | Address already used, or an analysis is already running |
+| 429 | Too many attempts. The message says when to try again |
 | 500 | Unexpected error. The details are in the log only |
+| 503 | The AI analysis has no key |
 
 `ApiErrors` builds them all, and `ErrorPageController` covers what fails before a controller is reached.
 
@@ -110,7 +150,8 @@ PostgreSQL
 | `dto/response` | What the API returns |
 | `dto/validation` | Rules that Java does not provide: web links, days, dates |
 | `security` | Login, tokens, cookies, rate limits |
-| `config` | Settings and JSON format |
+| `config` | Settings, JSON format, background threads |
+| `ai`, `reminder`, `demo`, `job` | One folder per feature: the call to Claude, the daily e-mail, the demo data, the timers |
 
 **Why not return entities directly?** `User` contains the password hash: with DTOs, a field is only published if someone writes it down. The database and the JSON can also change separately. And in the other direction, a request DTO has no `userId` field, so nobody can give themselves another person's data.
 

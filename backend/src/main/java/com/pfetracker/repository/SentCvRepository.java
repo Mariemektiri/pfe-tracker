@@ -2,6 +2,7 @@ package com.pfetracker.repository;
 
 import com.pfetracker.entity.SentCv;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,13 @@ public interface SentCvRepository extends Repository<SentCv, String> {
             where a.id = s.applicationId and s.applicationId = :applicationId and a.userId = :userId
             """)
     Optional<SentCvInfo> findInfo(String applicationId, String userId);
+
+    @Query("""
+            select new com.pfetracker.repository.SentCvInfo(s.applicationId, s.fileName, s.size, s.addedAt)
+            from SentCv s, Application a
+            where a.id = s.applicationId and a.userId = :userId
+            """)
+    List<SentCvInfo> findInfos(String userId);
 
     /** Adds or replaces the PDF. Returns 0 if the application does not belong to the user. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

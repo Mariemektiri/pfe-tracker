@@ -17,7 +17,12 @@ public class RateLimiter {
         LOGIN_IP("login-ip", 100, Duration.ofMinutes(15)),
         LOGIN_EMAIL_IP("login-email-ip", 10, Duration.ofMinutes(15)),
         LOGIN_EMAIL("login-email", 50, Duration.ofMinutes(15)),
-        REGISTER_IP("register-ip", 30, Duration.ofHours(1));
+        REGISTER_IP("register-ip", 30, Duration.ofHours(1)),
+        // Each demo creates a temporary account in the database.
+        DEMO_IP("demo-ip", 20, Duration.ofHours(1)),
+        DEMO_TOTAL("demo-total", 500, Duration.ofHours(24)),
+        DATA_EXPORT("data-export", 10, Duration.ofHours(1)),
+        DELETE_ACCOUNT("delete-account", 10, Duration.ofMinutes(15));
 
         private final String key;
         private final int max;

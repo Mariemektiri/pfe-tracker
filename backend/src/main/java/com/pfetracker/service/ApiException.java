@@ -9,7 +9,10 @@ public class ApiException extends RuntimeException {
         INVALID_CREDENTIALS,
         UNAUTHENTICATED,
         EMAIL_TAKEN,
-        TOO_MANY_REQUESTS
+        TOO_MANY_REQUESTS,
+        FORBIDDEN,
+        ANALYSIS_RUNNING,
+        NOT_CONFIGURED
     }
 
     private final Kind kind;

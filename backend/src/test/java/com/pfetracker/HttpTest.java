@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Base of the tests that send real HTTP requests through the whole application, down to PostgreSQL. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestDatabase.class)
+@Import({TestDatabase.class, TestServers.class})
 public abstract class HttpTest {
 
     protected static final String PASSWORD = "correct horse battery";
@@ -38,6 +38,7 @@ public abstract class HttpTest {
     @BeforeEach
     void resetRateLimits() {
         jdbc.update("delete from \"RateLimit\"");
+        jdbc.update("delete from \"AnalysisQuota\"");
     }
 
     protected static String newEmail() {

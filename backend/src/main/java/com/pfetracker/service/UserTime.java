@@ -15,9 +15,12 @@ import org.springframework.stereotype.Service;
 
 /** "Today" and "10:00" depend on where the user is. */
 @Service
-class UserTime {
+public class UserTime {
 
-    private static final ZoneId DEFAULT = ZoneId.of("Europe/Paris");
+    /** Only until the time zone of the user is known. */
+    public static final String DEFAULT_ZONE = "Europe/Paris";
+
+    private static final ZoneId DEFAULT = ZoneId.of(DEFAULT_ZONE);
 
     private final UserRepository users;
     private final Clock clock;
@@ -48,7 +51,7 @@ class UserTime {
      * Same calculation as parseDateTimeInput in src/lib/dates.ts. Java's own rule differs for the hours
      * that exist twice, or never, when clocks change.
      */
-    private static Instant toInstant(LocalDateTime local, ZoneId zone) {
+    public static Instant toInstant(LocalDateTime local, ZoneId zone) {
         Instant asUtc = local.toInstant(ZoneOffset.UTC);
         Instant guess = asUtc.minusSeconds(zone.getRules().getOffset(asUtc).getTotalSeconds());
         return asUtc.minusSeconds(zone.getRules().getOffset(guess).getTotalSeconds());
@@ -58,8 +61,13 @@ class UserTime {
         return users.findById(userId).map(User::getTimeZone).map(UserTime::zone).orElse(DEFAULT);
     }
 
+    /** For a name received from a browser: "+01:00" is accepted by Java, but not by every browser. */
+    public static boolean isKnown(String name) {
+        return ZoneId.getAvailableZoneIds().contains(name);
+    }
+
     /** Browsers accept old names ("EST") and any letter case, which Java refuses by default. */
-    private static ZoneId zone(String name) {
+    public static ZoneId zone(String name) {
         try {
             return ZoneId.of(name, ZoneId.SHORT_IDS);
         } catch (DateTimeException e) {

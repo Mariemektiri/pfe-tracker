@@ -1,5 +1,7 @@
 package com.pfetracker.controller;
 
+import com.pfetracker.demo.DemoService;
+import com.pfetracker.dto.request.DemoRequest;
 import com.pfetracker.dto.request.LoginRequest;
 import com.pfetracker.dto.request.RegisterRequest;
 import com.pfetracker.dto.response.SessionResponse;
@@ -26,11 +28,13 @@ class AuthController {
     private final AuthService auth;
     private final AuthCookies cookies;
     private final ClientIp clientIp;
+    private final DemoService demos;
 
-    AuthController(AuthService auth, AuthCookies cookies, ClientIp clientIp) {
+    AuthController(AuthService auth, AuthCookies cookies, ClientIp clientIp, DemoService demos) {
         this.auth = auth;
         this.cookies = cookies;
         this.clientIp = clientIp;
+        this.demos = demos;
     }
 
     @PostMapping("/register")
@@ -44,6 +48,16 @@ class AuthController {
     SessionResponse login(
             @Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
         return open(auth.login(body, clientIp.of(request)), response);
+    }
+
+    /** A private workspace with fictional data, deleted after 24 hours. Open to everyone. */
+    @PostMapping("/demo")
+    @ResponseStatus(HttpStatus.CREATED)
+    SessionResponse demo(
+            @RequestBody(required = false) DemoRequest body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        return open(demos.create(body == null ? null : body.timeZone(), clientIp.of(request)), response);
     }
 
     @PostMapping("/refresh")

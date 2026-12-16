@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends Repository<User, String> {
 
@@ -25,5 +26,10 @@ public interface UserRepository extends Repository<User, String> {
     /** The database deletes the user's other rows (ON DELETE CASCADE). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from User u where u.id = :id")
+    @Transactional
     int deleteById(String id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from User u where u.demoExpiresAt <= :now")
+    int deleteExpiredDemos(Instant now);
 }

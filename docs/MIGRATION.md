@@ -140,7 +140,7 @@ All require a session, and all check the owner of the object.
 | `moveApplicationAction` | `id`, `status` | | `PATCH /api/applications/{id}` |
 | `markFollowedUpAction` | `id` | Sets `FOLLOWED_UP` and clears `followUpAt` | `PATCH /api/applications/{id}` |
 | `deleteApplicationAction` | `id` | | `DELETE /api/applications/{id}` |
-| `analyzeCvAction` | `applicationId`, `{cvVersionId, offerText}` | Today: `id` of the analysis. After phase 7: `id` of the job. Refused in the demo | **New** `POST /api/applications/{id}/analyses`, then `GET /api/analysis-jobs/{jobId}` |
+| `analyzeCvAction` | `applicationId`, `{cvVersionId, offerText}` | Today: `id` of the analysis. With Spring: `id` of the job. Refused in the demo | **New** `POST /api/applications/{id}/analyses`, then `GET /api/analysis-jobs/{jobId}` ✅ |
 | `saveSentCvAction` | `id`, form data `pdf` | Refused in the demo, 50 per 24 h. Up to 2 MB, so the 1 MB limit on JSON bodies must not apply | **New** `PUT /api/applications/{id}/cv` |
 | `deleteSentCvAction` | `id` | | **New** `DELETE /api/applications/{id}/cv` |
 | `createInterviewAction` | `applicationId`, interview body | | `POST /api/applications/{id}/interviews` |
@@ -153,7 +153,7 @@ All require a session, and all check the owner of the object.
 | `saveTimeZoneAction` | `timeZone` | | **New** `PATCH /api/me` |
 | `setEmailRemindersAction` | `enabled` (boolean) | | **New** `PATCH /api/me` |
 | `resendVerificationAction` | None | Refused within 5 minutes of the last e-mail | **New** `POST /api/me/verification-email` |
-| `deleteAccountAction` | `confirmation`: password, or e-mail for a Google account | 10 per 15 min, then signs out | **New** `DELETE /api/me` |
+| `deleteAccountAction` | `confirmation`: password, or e-mail for a Google account | 10 per 15 min, then signs out | **New** `DELETE /api/me` ✅ |
 
 ### Session and public actions (8)
 
@@ -163,7 +163,7 @@ All require a session, and all check the owner of the object.
 | `login` | Form: `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. Login limits (section 5) | **New** `POST /api/auth/login` ✅ |
 | `register` | Form: `name`, `email`, `password`, `callbackUrl` | `{error}` or redirect | Public. 30 per hour per IP | **New** `POST /api/auth/register` ✅ |
 | `loginWithGoogle` | Form: `callbackUrl` | Redirect to Google | Public | **New** `GET /api/auth/signin/google?callbackUrl=…` ✅ |
-| `startDemo` | None | Redirect to `/dashboard`, or `/login?error=DemoUnavailable` | Public. 20 per hour per IP, 500 per 24 h in total | **New** `POST /api/auth/demo` |
+| `startDemo` | None | Redirect to `/dashboard`, or `/login?error=DemoUnavailable` | Public. 20 per hour per IP, 500 per 24 h in total | **New** `POST /api/auth/demo`, with an optional `{timeZone}` ✅ |
 | `requestPasswordReset` | Form: `email` | `{sent: true}` or `{error}`. Same answer whether or not the account exists | Public. 20 per hour per IP, 3 per hour per e-mail | **New** `POST /api/auth/password-reset-requests` |
 | `resetPasswordAction` | Form: `token`, `password` | `{invalidLink: true}`, `{error}`, or redirect to `/login?reset=1` | Public, signed link | **New** `POST /api/auth/password-resets` |
 | `verifyEmailAction` | Form: `token` | `"verified"` or `"invalid"` | Public, signed link | **New** `POST /api/auth/email-verifications` |
@@ -178,17 +178,17 @@ These reads have no REST route today. Spring must provide them, or the pages can
 |---|---|---|
 | `getSessionUser` | `{id, name, email}`, or null if the session was cut | `GET /api/me` ✅ |
 | `getUserSettings`, `getTimeZone`, `isDemoUser` | `email`, `emailVerified`, `emailReminders`, `timeZone`, `demoExpiresAt` | `GET /api/me` ✅ |
-| `getAccountSummary` | `email`, `hasPassword`, number of applications and CVs | `GET /api/me/summary` |
+| `getAccountSummary` | `email`, `hasPassword`, number of applications and CVs | `GET /api/me/summary` ✅ |
 | `getApplicationStats` | Totals, response rate, interviews obtained | `GET /api/me/stats` |
 | `listUserInterviews` | `{upcoming, past}`, each with its application | `GET /api/interviews` |
 | `getInterview` | Interview with its application | `GET /api/interviews/{id}` |
 | `listSentCvs` | Applications that have a PDF or a CV link | `GET /api/sent-cvs` |
-| `getCvAnalysis` | Analysis with its application and CV version | `GET /api/applications/{id}/analyses/{analysisId}` |
-| `getRemaining`, `isAnalysisConfigured` | `remaining`, `resetAt`, `configured` | `GET /api/me/analysis-quota` |
+| `getCvAnalysis` | Analysis with its application and CV version | `GET /api/applications/{id}/analyses/{analysisId}` ✅ |
+| `getRemaining`, `isAnalysisConfigured` | `remaining`, `resetAt`, `configured` | `GET /api/me/analysis-quota` ✅ |
 
 `listApplications`, `getApplication`, `listCvVersions` and `getCvVersion` already match an existing route. `isGoogleConfigured` only reads an environment variable and stays in Next.js.
 
-In Spring ✅: `GET /api/me/stats`, `GET /api/interviews`, `GET /api/interviews/{id}`, and one more, `GET /api/applications/{id}/status-changes` (the history alone, latest first).
+In Spring ✅: `GET /api/me/export`, `GET /api/me/stats`, `GET /api/interviews`, `GET /api/interviews/{id}`, and one more, `GET /api/applications/{id}/status-changes` (the history alone, latest first).
 
 ### Pagination in Spring
 
@@ -551,23 +551,25 @@ Logout       Session version + 1 in the database, cookies erased
 
 **Known limit:** refresh tokens are not tracked one by one. A stolen one works until the next logout or password change, and its thief can renew it. Detecting the theft needs a table of sessions.
 
-### AI analysis as a background job
+### AI analysis as a background job ✅
 
 An analysis can take up to 170 seconds. No request should stay open that long: a network cut loses the answer, and hosts cut long requests.
 
 | Endpoint | Answer |
 |---|---|
-| `POST /api/applications/{id}/analyses` with `{cvVersionId, offerText}` | **202** `{id, status: "QUEUED"}` at once. 400, 404, 403 (demo) or 429 (limit) without creating a job |
+| `POST /api/applications/{id}/analyses` with `{cvVersionId, offerText}` | **202** `{id, status: "QUEUED"}` at once. Without creating a job: 400, 404, 403 (demo), 409 `ANALYSIS_RUNNING` (one is already in progress), 429 (limit, or too many in progress) or 503 `NOT_CONFIGURED` |
 | `GET /api/analysis-jobs/{jobId}` | 200 `{id, status, analysisId, error}`. `status`: `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`. 404 for another user's job |
 
-1. In one transaction, Spring runs the same checks as today in the same order (section 5), counts the attempt, saves the job and returns its id.
-2. After the commit, a small thread pool (2 at a time) calls Claude, checks the extracts and saves the `CvAnalysis`.
+1. Spring runs the same checks as today in the same order (section 5), counts the attempt, saves the job and returns its id.
+2. A small thread pool (2 at a time, 4 waiting) calls Claude, checks the extracts and saves the `CvAnalysis`.
 3. The form asks for the status every 3 seconds. On success it opens the analysis page, which already exists. On failure it shows `error`, in French, as today.
 4. If the user leaves the page, the job goes on. The analysis appears in the application, as today.
 
-**New table `CvAnalysisJob`**, created by a Flyway migration in phase 7: `id`, `applicationId` (cascade), `cvVersionId`, `status`, `error`, `analysisId`, `createdAt`, `startedAt`, `finishedAt`. A partial unique index allows only one active job per application, so a double click does not pay twice.
+**New table `CvAnalysisJob`**, created by `V2__background_jobs.sql`: `id`, `applicationId` (cascade), `status`, `error`, `analysisId`, `createdAt`, `finishedAt`. Finished jobs are deleted after a day; the analysis stays. A partial unique index allows only one active job per application, so a double click does not pay twice.
 
-**If Spring restarts during a job**, the job would stay `RUNNING` forever. Rule: a job unfinished after 5 minutes becomes `FAILED` and the attempt is given back. The rule is applied at startup, by the hourly cron call and when the status is read. A job is **never restarted automatically**, because each call is paid. No timer polls the database, which would keep Neon awake.
+**If Spring restarts during a job**, the job would stay `RUNNING` forever. Rule: a job unfinished after 10 minutes becomes `FAILED` and the attempt is given back. Ten minutes, because a job may wait for two others: 3 × 170 seconds = 8.5 minutes. The rule is applied by the hourly cleanup, when a status is read and before a new analysis. A job is **never restarted automatically**, because each call is paid. No timer polls the database more than once an hour, which would keep Neon awake.
+
+**The limits** (5 per user and 200 in total per 24 hours) use Bucket4j, with its counters in the table `AnalysisQuota`. They are separate from the counters of Next.js: the module must therefore be switched at once, or a user would have 5 analyses on each side.
 
 **In the frontend**, only the analysis form changes: it polls instead of waiting. `maxDuration = 180` disappears.
 
@@ -586,7 +588,7 @@ Prices read on the official pages on 16 December 2026, in US dollars, before tax
 
 Fly.io estimate for Frankfurt: 1 GB costs $7.73 there and $6.70 in the cheapest region, so 7.73 ÷ 6.70 ≈ 1.154; then 3.69 × 1.154 ≈ **$4.26**. The exact price is in the [pricing page](https://docs.fly.io/about/pricing), by choosing `fra`.
 
-**Measured on the real project** (Docker, 1 CPU, 512 MB): the app uses **316 MB** after 300 requests, and takes **about 50 seconds to start** on this machine. So 512 MB is enough for now, but a host that sleeps would make the first visitor wait more than a minute. It must stay on.
+**Measured on the real project** (Docker, 1 CPU, 512 MB): the app uses **316 MB** after 300 requests, and takes **about 50 seconds to start** on this machine. After the AI, e-mail and demo modules, it was about 360 MB, after 13 demos and 8 exports. So 512 MB is enough for now, but a host that sleeps would make the first visitor wait more than a minute. It must stay on.
 
 **Choice: Fly.io, Frankfurt, one 512 MB machine always on** (`auto_stop_machines = "off"`).
 
@@ -626,13 +628,12 @@ How the code is organised: [backend/README.md](../backend/README.md).
 
 ### Phase 3: Deployment, login and first module (CV versions)
 
-Written and tested in `/backend` ✅: login, registration, Google, tokens, roles, CORS, rate limits, error format, CV versions.
+Written and tested in `/backend` ✅: login, registration, Google, tokens, roles, CORS, rate limits, error format, CV versions, demo account.
 
 Remaining:
 
 - Create the Fly.io service, with a `Dockerfile` and two database roles: one for Flyway, and one for the app that cannot change tables.
 - Make Flyway the owner of the schema (section 8). It comes this early because phase 7 needs a new table.
-- Port the demo account to Spring.
 - In Next.js: the forwarding route, the renewal in `src/proxy.ts`, the login forms, the HTTP client in `src/lib/data`, and a `requireUser()` that reads the new cookie. Remove Auth.js.
 - Measure page times against the current version.
 
@@ -651,6 +652,8 @@ Written and tested ✅: the existing routes for applications and interviews, rea
 
 ### Phase 5: Settings and account
 
+Written and tested ✅: summary, export and account deletion. Remaining: settings and time zone (`PATCH /api/me`, `PUT /api/me/detected-time-zone`), and the switch.
+
 - Migrate settings, time zone, summary, export and account deletion. Deletion needs the bcrypt check, so test it here with real hashes.
 - Leave `resendVerificationAction` for phase 6, with the other e-mails.
 
@@ -667,19 +670,31 @@ Login and registration moved to phase 3.
 
 ### Phase 7: AI analysis, as a background job
 
-- Add the `CvAnalysisJob` table, the two endpoints and the thread pool described in section 6.
-- Use Anthropic's official Java SDK (`com.anthropic:anthropic-java`), which supports JSON output from a Java class.
-- Keep the system prompt identical, and port the extract check with its unit tests.
-- Change the analysis form so that it polls.
+Written and tested with a fake Claude server ✅: the job, the endpoints, the limits and the extract check. The prompt is a copy in `backend/src/main/resources/ai/system-prompt.txt`; a test fails if it differs from the TypeScript one. Remaining: a test with a real key, the form that polls, and the switch.
 
 **Done when:** one analysis works with a real key; each failure gives the attempt back or counts it as today; a job interrupted by a restart ends as `FAILED` with the attempt given back.
 
 ### Phase 8: Reminders
 
-- Keep the Vercel cron jobs and their address: the forwarding route passes the `Authorization` header for this path only. An `@Scheduled` task in Spring would run once per instance, and not at all if the host puts the app to sleep.
-- Keep the same idempotency key, so a switch in the middle of an hour cannot send twice.
+Written and tested with a local mail server ✅. This replaces the first plan, which kept the Vercel cron jobs:
 
-**Done when:** for the same data and time, old and new code produce the same list of reminders.
+- An `@Scheduled` job runs **every hour**, at five past, and writes to the users for whom it is now between 7:00 and 7:59. One job a day could not be 7:00 in every time zone. Each user still receives at most one e-mail a day.
+- The table `SentReminder` has one row per user and day, written before the sending: two servers cannot both send it.
+- E-mails leave by SMTP (Spring Mail). With Resend: host `smtp.resend.com`, user `resend`, the API key as password.
+- The server must be running at that moment: if it is stopped during the whole hour, the users of that time zone receive nothing that day.
+
+**On the day of the switch**, remove the cron jobs from `vercel.json` before setting `SMTP_HOST` in Spring. Nothing proves that Resend compares the keys of its API with those of SMTP, so two active senders could write twice.
+
+**Done when:** for the same data and time, old and new code produce the same list of reminders. Done, see below.
+
+### Comparison of phases 3, 5, 7 and 8
+
+**Run on 17 December 2026:** Next.js functions and Spring API on the same temporary database, with a fake Claude server and a local mailbox. 3,277 results compared, no difference: the request sent to Claude, 3,063 CV extracts, 4 demo accounts (one per time zone) with their PDFs, exports, and 54 reminder e-mails (recipient, subject, text, HTML). Ids were ignored and creation dates compared to the minute.
+
+It revealed two things:
+
+- **A bug in the Next.js code, now fixed:** an extract containing a hyphen ("back-end", "2023-2024") made the extract check fail after the call to Claude, so the attempt was lost.
+- **Java keeps its own list of time zones.** Version 17.0.1, from 2021, does not know `Europe/Kyiv` and is wrong for `Antarctica/Casey`. Deploy with a recent update of Java 17.
 
 ### Phase 9: Clean up
 
@@ -694,7 +709,9 @@ Login and registration moved to phase 3.
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Removed with Auth.js | Yes. The return address registered at Google does not change |
 | `DATABASE_URL`, `DIRECT_URL` | Removed in phase 9 | Yes, as `DATABASE_JDBC_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`, with the **direct** address: Spring has its own small pool |
 | `APP_URL` | Removed in phase 9 | Yes: the only CORS origin, and the base of redirects |
-| `ANTHROPIC_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` | Removed in phase 9 | Yes |
+| `ANTHROPIC_API_KEY`, `EMAIL_FROM` | Removed in phase 9 | Yes |
+| `RESEND_API_KEY` | Removed in phase 9 | Yes, as `SMTP_PASSWORD`, with `SMTP_HOST` |
+| `CRON_SECRET` | Removed with the Vercel cron jobs | No: the job is inside the server |
 | New: Spring address | Yes | No |
 | New: `PROXY_SECRET` | Yes | Yes. Proves that the visitor's address was sent by Next.js |
 
@@ -816,7 +833,7 @@ Our own French messages must stay identical, because the UI shows some of them. 
 |---|---|
 | Slower pages: each read gains a network hop | Same region, parallel calls, and the go/no-go measure of phase 3 |
 | Spring restarts: about 50 seconds without API | A host without sleep, releases at quiet hours, a clear error message |
-| An analysis is interrupted by a restart | The 5-minute rule: the job fails and the attempt is given back |
+| An analysis is interrupted by a restart | The 10-minute rule: the job fails and the attempt is given back |
 | The free usage of Fly.io is exceeded | The whole month is billed. Check usage during the first month |
 | A write times out but was saved | Never retry a `POST` automatically. The current message "not saved" could then be wrong |
 | Connections to Neon: pool too large, or cut when the database sleeps | A small pool, tested after a sleep. Check that health checks do not keep the database awake and use up the plan |

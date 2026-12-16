@@ -34,10 +34,12 @@ class OwnershipTest extends HttpTest {
     String application;
     String interview;
     String cv;
+    String job;
+    String analysis;
 
     record Attack(HttpMethod method, String route, String id, String body) {
-        String path() {
-            return route.replace("{id}", id);
+        String path(String analysis) {
+            return route.replace("{id}", id).replace("{analysisId}", analysis);
         }
     }
 
@@ -51,6 +53,15 @@ class OwnershipTest extends HttpTest {
         String aliceId = body(call(HttpMethod.GET, "/api/me", null, alice)).get("id").asString();
         transaction.executeWithoutResult(status -> sentCvs.save(
                 application, aliceId, "Été d'Alice.pdf", 5, "%PDF-".getBytes(), Instant.now()));
+        job = "cjob" + application;
+        analysis = "canalysis" + application;
+        jdbc.update("""
+                insert into "CvAnalysis" (id, "applicationId", "cvName", model, result)
+                values (?, ?, 'SecretCv', 'm', ?::jsonb)
+                """, analysis, application, com.pfetracker.FakeClaude.RESULT);
+        jdbc.update("""
+                insert into "CvAnalysisJob" (id, "applicationId", status, "createdAt") values (?, ?, 'SUCCEEDED', now())
+                """, job, application);
     }
 
     private String create(String path, String body) throws Exception {
@@ -67,6 +78,10 @@ class OwnershipTest extends HttpTest {
                 new Attack(HttpMethod.POST, "/api/applications/{id}/interviews", application, INTERVIEW),
                 new Attack(HttpMethod.GET, "/api/applications/{id}/status-changes", application, null),
                 new Attack(HttpMethod.GET, "/api/applications/{id}/cv", application, null),
+                new Attack(HttpMethod.GET, "/api/applications/{id}/analyses/{analysisId}", application, null),
+                new Attack(HttpMethod.GET, "/api/analysis-jobs/{id}", job, null),
+                new Attack(HttpMethod.POST, "/api/applications/{id}/analyses", application,
+                        "{\"cvVersionId\":\"" + cv + "\",\"offerText\":\"" + "Stage PFE ".repeat(20) + "\"}"),
                 new Attack(HttpMethod.GET, "/api/interviews/{id}", interview, null),
                 new Attack(HttpMethod.PATCH, "/api/interviews/{id}", interview, "{\"notes\":\"Hacked\"}"),
                 new Attack(HttpMethod.DELETE, "/api/interviews/{id}", interview, null),
@@ -79,8 +94,8 @@ class OwnershipTest extends HttpTest {
     @Test
     void bobGetsNotFoundEverywhere() throws Exception {
         for (Attack attack : attacks()) {
-            MockHttpServletResponse stolen = call(attack.method(), attack.path(), attack.body(), bob);
-            String missing = attack.route().replace("{id}", "cdoesnotexist0000");
+            MockHttpServletResponse stolen = call(attack.method(), attack.path(analysis), attack.body(), bob);
+            String missing = attack.route().replaceAll("\\{\\w+}", "cdoesnotexist0000");
             MockHttpServletResponse absent = call(attack.method(), missing, attack.body(), bob);
 
             assertThat(stolen.getStatus()).as(attack.toString()).isEqualTo(404);
@@ -97,9 +112,9 @@ class OwnershipTest extends HttpTest {
     /** The same requests work for the owner, in an order where the deletions come last. */
     @Test
     void aliceKeepsEverything() throws Exception {
-        for (Attack attack : attacks()) call(attack.method(), attack.path(), attack.body(), bob);
+        for (Attack attack : attacks()) call(attack.method(), attack.path(analysis), attack.body(), bob);
         for (Attack attack : attacks()) {
-            MockHttpServletResponse response = call(attack.method(), attack.path(), attack.body(), alice);
+            MockHttpServletResponse response = call(attack.method(), attack.path(analysis), attack.body(), alice);
             assertThat(response.getStatus()).as(attack.toString()).isBetween(200, 204);
         }
     }

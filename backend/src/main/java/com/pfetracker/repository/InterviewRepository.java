@@ -24,6 +24,8 @@ public interface InterviewRepository extends Repository<Interview, String> {
 
     Page<Interview> findByApplicationIdAndApplicationUserId(String applicationId, String userId, Pageable page);
 
+    List<Interview> findByApplicationUserIdOrderByDateAscIdAsc(String userId);
+
     @EntityGraph(attributePaths = "application")
     List<Interview> findByApplicationUserIdAndDateGreaterThanEqualOrderByDateAscIdAsc(String userId, Instant limit);
 

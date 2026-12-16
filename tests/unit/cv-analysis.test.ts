@@ -49,6 +49,11 @@ test("un extrait inventé, modifié ou partiel est signalé", () => {
   assert.deepEqual(unknown(...invented), invented);
 });
 
+test("un extrait peut contenir un tiret ou d'autres signes", () => {
+  const quotes = ["back-end", "2023-2024", "CI/CD (GitHub) $ ^ [x]"];
+  assert.deepEqual(unknown(...quotes), quotes);
+});
+
 test("les extraits de toutes les rubriques sont vérifiés", () => {
   const suggestion = {
     current: null,

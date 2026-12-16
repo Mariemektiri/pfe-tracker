@@ -17,6 +17,10 @@ public interface CvVersionRepository extends Repository<CvVersion, String> {
 
     List<CvVersion> findByUserIdOrderByUpdatedAtDesc(String userId);
 
+    List<CvVersion> findByUserIdOrderByCreatedAtAscIdAsc(String userId);
+
+    long countByUserId(String userId);
+
     /** The database keeps the analyses of this CV and empties their link (ON DELETE SET NULL). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from CvVersion c where c.id = :id and c.userId = :userId")

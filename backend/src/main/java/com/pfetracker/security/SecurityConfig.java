@@ -53,6 +53,7 @@ class SecurityConfig {
             "/actuator/health",
             "/api/auth/register",
             "/api/auth/login",
+            "/api/auth/demo",
             "/api/auth/refresh",
             "/api/auth/logout",
             GOOGLE_START + "/*",

@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "__schema0": {
+      "type": "object",
+      "properties": {
+        "current": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "cvQuotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "current",
+        "proposal",
+        "reason",
+        "cvQuotes"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "notice": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "highlighted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string"
+          },
+          "cvQuote": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "skill",
+          "cvQuote"
+        ]
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "skill": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ABSENT",
+              "BARELY_VISIBLE"
+            ]
+          },
+          "cvQuote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "advice": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "skill",
+          "status",
+          "cvQuote",
+          "advice"
+        ]
+      }
+    },
+    "title": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "profile": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "advice": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "advice"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "notice",
+    "highlighted",
+    "missing",
+    "title",
+    "profile",
+    "questions"
+  ]
+}

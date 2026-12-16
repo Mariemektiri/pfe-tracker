@@ -16,6 +16,10 @@ public interface CvAnalysisRepository extends Repository<CvAnalysis, String> {
 
     CvAnalysis save(CvAnalysis analysis);
 
+    CvAnalysis saveAndFlush(CvAnalysis analysis);
+
+    List<CvAnalysis> findByApplicationUserIdOrderByCreatedAtAscIdAsc(String userId);
+
     @EntityGraph(attributePaths = {"application", "cvVersion"})
     Optional<CvAnalysis> findByIdAndApplicationIdAndApplicationUserId(
             String id, String applicationId, String userId);

@@ -35,8 +35,10 @@ class ApiErrors {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
             case INVALID_CREDENTIALS, UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
-            case EMAIL_TAKEN -> HttpStatus.CONFLICT;
+            case EMAIL_TAKEN, ANALYSIS_RUNNING -> HttpStatus.CONFLICT;
             case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_CONFIGURED -> HttpStatus.SERVICE_UNAVAILABLE;
         };
         return error(status, e.kind().name(), e.getMessage());
     }
@@ -95,7 +97,7 @@ class ApiErrors {
     static ResponseEntity<ErrorResponse> forStatus(HttpStatusCode status) {
         return switch (status.value()) {
             case 401 -> error(status, Kind.UNAUTHENTICATED.name(), "Connexion requise.");
-            case 403 -> error(status, "FORBIDDEN", "Action non autorisée.");
+            case 403 -> error(status, Kind.FORBIDDEN.name(), "Action non autorisée.");
             case 404 -> error(status, Kind.NOT_FOUND.name(), "Élément introuvable.");
             default -> status.is4xxClientError()
                     ? error(status, Kind.INVALID_INPUT.name(), "Données invalides.")

@@ -24,6 +24,10 @@ public interface ApplicationRepository extends Repository<Application, String> {
 
     Optional<Application> findByIdAndUserId(String id, String userId);
 
+    List<Application> findByUserIdOrderByCreatedAtAscIdAsc(String userId);
+
+    long countByUserId(String userId);
+
     /**
      * @param statuses the statuses to keep: all of them when there is no filter
      * @param pattern an ILIKE pattern: "%" when there is no search

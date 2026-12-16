@@ -1,3 +1,13 @@
 # Local development only: ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 app:
   auth-secret: local-development-only-not-a-real-secret
+  email-from: PFE Tracker <rappels@example.com>
+spring:
+  mail: # Mailpit, from docker-compose.yml: it shows the e-mails on http://localhost:8025 and sends nothing.
+    host: localhost
+    port: 1025
+    username:
+    password:
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.required: false

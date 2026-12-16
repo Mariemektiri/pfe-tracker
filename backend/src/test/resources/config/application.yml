@@ -2,3 +2,14 @@ app:
   url: https://app.example.com
   auth-secret: local-test-only-0123456789abcdef0123
   proxy-secret: proxy-secret-for-tests
+  anthropic:
+    api-key: test-key
+  email-from: PFE Tracker <rappels@example.com>
+  jobs: # The tests run them themselves.
+    reminders: "-"
+    cleanup: "-"
+spring:
+  mail:
+    password: smtp-password
+    properties:
+      mail.smtp.starttls.required: false
