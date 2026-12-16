@@ -41,6 +41,7 @@ Le code est en anglais et l'interface en français. Les identifiants sont des `c
 | verificationSentAt | DateTime? | Dernier envoi de l'e-mail de confirmation |
 | timeZone | String? | Par exemple `Africa/Casablanca`. Vide jusqu'à la première visite. |
 | passwordHash | String? | Hash bcrypt. Vide pour un compte Google. Exclu par défaut de toutes les lectures. |
+| demoExpiresAt | DateTime? | Rempli pour un compte de démonstration : date après laquelle il est supprimé |
 | sessionVersion | Int | Augmenter ce nombre coupe toutes les sessions ouvertes (voir la section 6) |
 | createdAt, updatedAt | DateTime | |
 
@@ -170,14 +171,14 @@ stateDiagram-v2
 | Chiffre | Calcul |
 |---|---|
 | Candidatures envoyées | Toutes sauf « À postuler » |
-| Taux de réponse | Candidatures en Entretien, Offre ou Refusé, divisées par les candidatures envoyées. Un refus est une réponse. |
+| Taux de réponse | Candidatures en Entretien, Offre ou Refusé, divisées par les candidatures envoyées. Un refus est une réponse. Sans candidature envoyée, il n'y a pas de taux. |
 | Entretiens obtenus | Candidatures passées par le statut Entretien ou ayant un entretien enregistré, y compris refusées ensuite. Une carte déplacée par erreur puis remise à un statut antérieur n'est pas comptée. |
 
 ## 4. Pages
 
 | URL | Contenu | Connexion |
 |---|---|---|
-| `/` | Présentation | Non |
+| `/` | Présentation et accès à la démonstration | Non |
 | `/login` | Connexion et création de compte (`?mode=register`) | Non |
 | `/dashboard` | Statistiques et tableau Kanban. Une relance à faire est signalée en rouge sur sa carte. | Oui |
 | `/applications` | Liste avec recherche, filtre par statut et tri par date | Oui |
@@ -239,6 +240,8 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 | Connexion, par adresse e-mail | 50 échecs en 15 minutes |
 | Connexion, par adresse IP | 100 échecs en 15 minutes |
 | Création de compte, par adresse IP | 30 par heure |
+| Démonstration, par adresse IP | 20 par heure |
+| Démonstration, pour toute l'application | 500 par 24 heures |
 | Mot de passe oublié, par adresse IP | 20 par heure |
 | Mot de passe oublié, par adresse e-mail | 3 e-mails par heure |
 
@@ -267,6 +270,16 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 - **Renvoi** : une fois toutes les 5 minutes, ou tout de suite si l'envoi a échoué.
 - **Google** : l'adresse est considérée comme confirmée, car Google l'a déjà vérifiée.
 - **En développement**, sans Resend, le lien est affiché dans le terminal.
+
+### Démonstration
+
+Un recruteur peut essayer l'application sans s'inscrire, depuis l'accueil ou la page de connexion.
+
+- **Un compte par visiteur, et non un compte partagé.** Avec un mot de passe public, n'importe qui pourrait vider ou salir les données que voit le suivant, et se déconnecter couperait la session de tout le monde.
+- **Données fictives** (`src/lib/demo-data.ts`) : 10 candidatures couvrant tous les statuts, des entretiens, deux CV et une analyse. Les dates sont calculées à partir du jour de la visite.
+- **Durée** : le compte et ses données sont supprimés après 24 heures, par la tâche horaire ou à la création de la démonstration suivante.
+- **Analyse IA désactivée** : elle est payante, et des visiteurs anonymes épuiseraient le quota commun. Un exemple rédigé à la main est affiché, et présenté comme tel.
+- **Aucun e-mail** : l'adresse se termine par `.invalid`, un domaine réservé qui n'existe pas.
 
 ### Session
 
@@ -359,6 +372,25 @@ La liste complète des variables est dans `.env.example`. Le vrai fichier `.env`
 En développement sans Neon, `npx prisma dev` fournit un PostgreSQL local : son adresse sert pour les deux variables. Les migrations utilisent aussi `SHADOW_DATABASE_URL` dans ce cas.
 
 Les migrations sont dans `prisma/migrations` : `npm run db:migrate` en développement, `npm run db:deploy` en production. Les déploiements de préversion doivent utiliser une autre base (ou branche Neon) que la production.
+
+### Mise en ligne
+
+Les étapes et les variables sont expliquées dans [DEPLOYMENT.md](DEPLOYMENT.md).
+
+- **Les migrations font partie de la construction** (`buildCommand` dans `vercel.json`) : le site n'est jamais publié avec une base en retard. Si une migration échoue, l'ancienne version reste en ligne.
+- **L'application et la base sont dans la même ville** (Francfort), car une page fait plusieurs lectures en base.
+
+### Tests
+
+| Niveau | Outil | Ce qui est vérifié |
+|---|---|---|
+| Unitaire (`tests/unit`) | Vitest | Validation, statistiques, contrôle d'accès, dates, données de démonstration. Sans base ni serveur. |
+| Sécurité (`tests/security.test.ts`) | Node.js | Les mêmes règles d'accès sur l'application lancée, avec une vraie base |
+| Bout en bout (`tests/e2e`) | Playwright | Inscription, candidature, statut Entretien, ajout d'un entretien ; puis le parcours de la démonstration |
+
+- **Le contrôle d'accès est testé deux fois.** Le test unitaire appelle chaque fonction de données avec l'objet d'un autre et vérifie que la requête est limitée à l'utilisateur. Il échoue si une nouvelle fonction n'y est pas ajoutée. Le test de sécurité vérifie le résultat réel.
+- **GitHub Actions** lance tout à chaque push, avec un PostgreSQL neuf et des secrets créés pour l'occasion. Aucun secret n'est enregistré dans GitHub.
+- **Les tests navigateur passent l'un après l'autre** : la base locale de `npx prisma dev` se bloque parfois avec des accès simultanés.
 
 ## 9. Hors périmètre de la v1
 

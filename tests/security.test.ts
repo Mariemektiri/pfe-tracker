@@ -8,6 +8,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { hash } from "bcryptjs";
 import { deleteAccount, exportUserData } from "../src/lib/data/account";
+import { getApplicationStats } from "../src/lib/data/applications";
+import { deleteExpiredDemos } from "../src/lib/data/demo";
 import { prisma } from "../src/lib/prisma";
 
 const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
@@ -589,6 +591,58 @@ test("l'export contient toutes ses données, aucun secret et rien des autres", a
   );
   assert.equal(await count(), before);
   assert.equal((await dave.request("/api/applications")).status, 401);
+});
+
+test("démonstration : un espace privé par visiteur, sans e-mail, puis supprimé", async () => {
+  const startDemo = async () => {
+    const visitor = new Client(`demo-${randomUUID()}`);
+    const { csrfToken } = await (await visitor.request("/api/auth/csrf")).json();
+    await visitor.request("/api/auth/callback/demo", {
+      method: "POST",
+      body: new URLSearchParams({ csrfToken }),
+    });
+    const { user } = await (await visitor.request("/api/auth/session")).json();
+    emails.push(user.email);
+    visitor.userId = user.id;
+    return visitor;
+  };
+  const [first, second] = [await startDemo(), await startDemo()];
+  assert.notEqual(first.userId, second.userId);
+
+  const [application] = await (await first.request("/api/applications")).json();
+  const url = `/api/applications/${application.id}`;
+  assert.equal((await first.request(url)).status, 200);
+  for (const other of [second, bob]) {
+    assert.equal((await other.request(url)).status, 404);
+  }
+
+  const { email, emailReminders, emailVerified } =
+    await prisma.user.findUniqueOrThrow({ where: { id: first.userId } });
+  assert.match(email, /@demo\.invalid$/);
+  assert.ok(!emailReminders && !emailVerified);
+
+  // 10 candidatures, dont 2 à postuler. 5 réponses sur 8 envoyées : 62,5 %.
+  // Entretiens : 2 en cours, 1 offre et 1 refus après entretien.
+  const { byStatus, ...stats } = await getApplicationStats(first.userId);
+  assert.equal(byStatus.REJECTED, 2);
+  assert.deepEqual(stats, {
+    total: 10,
+    sent: 8,
+    replied: 5,
+    responseRate: 63,
+    interviewed: 4,
+  });
+
+  // Seule la démonstration expirée disparaît, pas les autres comptes.
+  await prisma.user.update({
+    where: { id: first.userId },
+    data: { demoExpiresAt: new Date(Date.now() - 1000) },
+  });
+  await deleteExpiredDemos();
+  assert.equal((await first.request("/api/applications")).status, 401);
+  assert.equal((await second.request("/api/applications")).status, 200);
+  assert.equal((await bob.request("/api/applications")).status, 200);
+  assert.equal(await prisma.application.count({ where: { id: application.id } }), 0);
 });
 
 const src = path.join(import.meta.dirname, "../src");

@@ -11,9 +11,10 @@ export async function sendVerificationEmail(
 ): Promise<"sent" | "already-verified" | "too-soon" | "failed"> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { email: true, emailVerified: true },
+    select: { email: true, emailVerified: true, demoExpiresAt: true },
   });
-  if (!user) return "failed";
+  // L'adresse d'un compte de démonstration n'existe pas.
+  if (!user || user.demoExpiresAt) return "failed";
   if (user.emailVerified) return "already-verified";
 
   // Réservation en une seule requête : deux clics simultanés n'envoient qu'un e-mail.

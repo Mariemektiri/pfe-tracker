@@ -10,6 +10,7 @@ PFE Tracker contient des données personnelles : CV, candidatures, notes, contac
 | Chaque page, route API et Server Action vérifie la session | Le proxy est un premier filtre, il ne doit pas être le seul | `src/lib/session.ts`, `src/lib/api.ts` |
 | Chaque requête SQL filtre par propriétaire | Empêche de lire la candidature d'un autre en changeant l'identifiant dans l'adresse (attaque IDOR) | `src/lib/data/` |
 | L'objet d'un autre utilisateur répond 404 | Une réponse 403 révélerait qu'il existe | `src/lib/api.ts` |
+| Chaque visiteur de la démonstration a son propre compte temporaire | Un compte partagé laisserait chacun lire ou effacer ce que les autres y écrivent | `src/lib/data/demo.ts` |
 | La route des rappels exige `CRON_SECRET` | Sans cela, n'importe qui pourrait déclencher l'envoi des e-mails | `src/app/api/cron/reminders/route.ts` |
 
 ## 2. Connexion et sessions
@@ -73,6 +74,7 @@ Ils sont définis dans `next.config.ts` et envoyés avec les pages comme avec l'
 |---|---|---|
 | Connexion | 10 échecs en 15 minutes par e-mail et IP, 50 par e-mail, 100 par IP | Empêche d'essayer des milliers de mots de passe, sans permettre de bloquer facilement le compte d'un autre |
 | Inscription | 30 par heure et par IP | Freine la création de comptes en série |
+| Démonstration | 20 par heure et par IP, 500 par 24 heures au total | Chaque démonstration crée un compte et des données dans la base |
 | Mot de passe oublié | 3 e-mails par heure et par adresse, 20 demandes par IP | Évite de remplir la boîte de quelqu'un |
 | Analyse IA | 5 par 24 heures et par utilisateur | Chaque analyse est payante |
 | Analyse IA, toute l'application | 200 par 24 heures | Plafonne la facture si quelqu'un crée beaucoup de comptes |
@@ -87,6 +89,8 @@ La page `/my-data`, accessible depuis les Préférences, permet de :
 
 - **Exporter** un fichier JSON avec le profil, les CV, les candidatures, les entretiens, l'historique et les analyses. Le hash du mot de passe en est exclu : c'est un secret de sécurité, seule son existence est indiquée.
 - **Supprimer le compte et toutes ses données**, immédiatement et en une seule opération. Il faut entrer son mot de passe, ou son adresse e-mail pour un compte Google : une session laissée ouverte ne suffit pas à tout effacer avec un mot de passe.
+
+Un compte de démonstration est supprimé automatiquement après 24 heures. L'analyse IA et les e-mails y sont désactivés.
 
 Après une suppression, il peut rester :
 
@@ -115,6 +119,8 @@ Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre
 ## 8. Vérifier
 
 `npm run test:security`, avec l'application lancée, contrôle l'isolation entre utilisateurs, les entrées hostiles, les en-têtes, les limites de connexion, l'export, la suppression et l'absence de secret côté navigateur. Ce dernier test demande un `npm run build` récent.
+
+`npm test` vérifie aussi, sans serveur, la validation et le filtre par propriétaire de chaque fonction de données. GitHub Actions lance ces tests à chaque push.
 
 ## 9. Ce qui n'est pas couvert
 

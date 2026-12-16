@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { primaryButton } from "@/components/ui";
+import { DemoButton } from "./demo-button";
 
 export default function Home() {
   return (
@@ -8,12 +10,16 @@ export default function Home() {
         Suivez vos candidatures, vos relances et vos entretiens pour votre stage
         de fin d&apos;études.
       </p>
-      <Link
-        href="/login"
-        className="self-start rounded-md bg-foreground px-4 py-2 font-medium text-background"
-      >
-        Se connecter
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        <Link href="/login" className={primaryButton}>
+          Se connecter
+        </Link>
+        <DemoButton />
+      </div>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        La démo ouvre un espace privé rempli de données fictives, supprimé après
+        24 heures.
+      </p>
     </main>
   );
 }

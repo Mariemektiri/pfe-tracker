@@ -40,12 +40,15 @@ model User {
   timeZone           String? // Par exemple "Africa/Casablanca". Vide jusqu'à la première visite
   passwordHash       String? // bcrypt. Vide si l'utilisateur se connecte avec Google
   sessionVersion     Int       @default(0) // Augmenter ce nombre coupe toutes les sessions ouvertes
+  demoExpiresAt      DateTime? // Rempli pour un compte de démonstration, supprimé après cette date
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   accounts     Account[]
   applications Application[]
   cvVersions   CvVersion[]
+
+  @@index([demoExpiresAt])
 }
 
 // Lien avec un compte Google. Structure et noms de champs imposés par Auth.js.

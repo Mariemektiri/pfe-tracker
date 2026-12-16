@@ -1,16 +1,12 @@
 import { StatusBadge } from "@/components/status-badge";
 import { mutedText } from "@/components/ui";
 import { STATUSES } from "@/lib/application-status";
-import type { getApplicationStats } from "@/lib/data/applications";
+import type { ApplicationStats } from "@/lib/stats";
 
 const plural = (count: number) => (count > 1 ? "s" : "");
 
-export function Stats({
-  stats,
-}: {
-  stats: Awaited<ReturnType<typeof getApplicationStats>>;
-}) {
-  const { byStatus, total, sent, replied, interviewed } = stats;
+export function Stats({ stats }: { stats: ApplicationStats }) {
+  const { byStatus, total, sent, replied, responseRate, interviewed } = stats;
   const figures = [
     {
       label: "Candidatures",
@@ -19,7 +15,7 @@ export function Stats({
     },
     {
       label: "Taux de réponse",
-      value: sent ? `${Math.round((replied / sent) * 100)} %` : "–",
+      value: responseRate === null ? "–" : `${responseRate} %`,
       detail: sent
         ? `${replied} réponse${plural(replied)} sur ${sent} envoyée${plural(sent)}, refus compris`
         : "Aucune candidature envoyée",

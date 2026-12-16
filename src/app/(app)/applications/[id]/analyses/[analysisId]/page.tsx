@@ -7,6 +7,7 @@ import type { CvAnalysisResult } from "@/lib/cv-analysis-result";
 import { getCvAnalysis } from "@/lib/data/cv-analyses";
 import { getTimeZone } from "@/lib/data/users";
 import { formatShortDateTime } from "@/lib/dates";
+import { DEMO_MODEL } from "@/lib/demo-data";
 import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { NoInventionNotice } from "../no-invention-notice";
@@ -53,6 +54,13 @@ export default async function AnalysisPage({
         </div>
       </div>
 
+      {analysis.model === DEMO_MODEL && (
+        <p className="max-w-2xl">
+          <strong>Exemple rédigé à la main</strong> pour la démonstration. Il
+          montre la présentation d&apos;une analyse, pas une réponse de
+          l&apos;IA.
+        </p>
+      )}
       <NoInventionNotice />
       {!cvVersion && <p className={mutedText}>Ce CV a été supprimé depuis.</p>}
       {cvVersion && cvVersion.updatedAt > createdAt && (

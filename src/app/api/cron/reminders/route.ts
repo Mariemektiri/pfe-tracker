@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { apiError } from "@/lib/api";
+import { deleteExpiredDemos } from "@/lib/data/demo";
 import { listReminders } from "@/lib/data/reminders";
 import { toDayInput } from "@/lib/dates";
 import { canSendEmail, getAppUrl, sendEmail } from "@/lib/email";
@@ -31,7 +32,9 @@ export async function GET(request: Request) {
   if (!isAuthorized(request)) {
     return apiError(401, "UNAUTHENTICATED", "Secret invalide.");
   }
-  await deleteExpiredLimits(); // Ménage, sans rapport avec les rappels.
+  // Ménage, sans rapport avec les rappels.
+  await deleteExpiredLimits();
+  await deleteExpiredDemos();
 
   const appUrl = getAppUrl();
   if (!appUrl || !canSendEmail()) {

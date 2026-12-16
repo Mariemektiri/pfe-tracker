@@ -5,6 +5,7 @@ import { analyzeCv, isAnalysisConfigured } from "@/lib/cv-analysis";
 import { getApplication, updateApplication } from "@/lib/data/applications";
 import { createCvAnalysis } from "@/lib/data/cv-analyses";
 import { getCvVersion } from "@/lib/data/cv-versions";
+import { isDemoUser } from "@/lib/data/demo";
 import { consume, giveBack } from "@/lib/rate-limit";
 import {
   type CvAnalysisRequest,
@@ -40,6 +41,10 @@ export async function analyzeCvAction(
     await updateApplication(userId, application.id, { offerText });
   }
 
+  // Ouverte à tous sans inscription, la démonstration épuiserait le quota commun.
+  if (await isDemoUser(userId)) {
+    return failure("L'analyse IA est désactivée dans la démonstration.");
+  }
   if (!isAnalysisConfigured()) {
     return failure("L'analyse IA n'est pas encore configurée.");
   }

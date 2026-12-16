@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
   addDays,
   dayIn,
@@ -9,7 +9,7 @@ import {
   parseDateTimeInput,
   startOfDay,
   toDateTimeInput,
-} from "../src/lib/dates";
+} from "../../src/lib/dates";
 
 const PARIS = "Europe/Paris";
 
@@ -68,7 +68,7 @@ test("un fuseau inconnu est refusé", () => {
 });
 
 test("le cron appelle la route une fois pour chaque heure de la journée", () => {
-  const file = path.join(import.meta.dirname, "../vercel.json");
+  const file = path.join(import.meta.dirname, "../../vercel.json");
   const { crons } = JSON.parse(readFileSync(file, "utf8"));
   assert.deepEqual(
     crons.map(({ schedule }: { schedule: string }) => schedule),

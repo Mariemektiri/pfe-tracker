@@ -2,14 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { secondaryButton } from "@/components/ui";
+import { isGoogleConfigured } from "@/lib/google";
 import { loginParamsSchema } from "@/lib/schemas";
 import { getSessionUser } from "@/lib/session";
+import { DemoButton } from "../demo-button";
 import { loginWithGoogle } from "./actions";
 import { AuthForm } from "./auth-form";
 
 export const metadata: Metadata = { title: "Connexion | PFE Tracker" };
 
 function errorMessage(code: string) {
+  if (code === "DemoUnavailable") {
+    return "La démonstration n'est pas disponible pour le moment. Réessayez dans une heure.";
+  }
   return code === "OAuthAccountNotLinked"
     ? "Un compte avec mot de passe existe déjà pour cette adresse. Connectez-vous avec votre mot de passe."
     : "La connexion a échoué. Réessayez.";
@@ -57,12 +63,15 @@ async function LoginPanel({
           Mot de passe oublié ?
         </Link>
       )}
-      <form action={loginWithGoogle}>
-        <input type="hidden" name="callbackUrl" value={callbackUrl} />
-        <button className="w-full rounded-md border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700">
-          Continuer avec Google
-        </button>
-      </form>
+      {isGoogleConfigured() && (
+        <form action={loginWithGoogle}>
+          <input type="hidden" name="callbackUrl" value={callbackUrl} />
+          <button className={`w-full ${secondaryButton}`}>
+            Continuer avec Google
+          </button>
+        </form>
+      )}
+      <DemoButton />
       <Link
         className="text-sm underline"
         href={{

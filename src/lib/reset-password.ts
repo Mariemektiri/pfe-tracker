@@ -23,7 +23,11 @@ const tokenState = (user: {
 // Fonctionne aussi pour un compte Google, qui obtient alors un mot de passe :
 // recevoir l'e-mail prouve que l'adresse appartient à la personne.
 export async function sendPasswordResetEmail(email: string) {
-  const user = await prisma.user.findUnique({ where: { email }, select });
+  const user = await prisma.user.findUnique({
+    // L'adresse d'un compte de démonstration n'existe pas.
+    where: { email, demoExpiresAt: null },
+    select,
+  });
   if (!user) return;
   const token = createToken(
     "reset-password",

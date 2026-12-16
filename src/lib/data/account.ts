@@ -44,6 +44,7 @@ export async function getAccountSummary(userId: string) {
     },
   });
   return {
+    email: user?.email ?? "",
     hasPassword: Boolean(user?.passwordHash),
     applications: user?._count.applications ?? 0,
     cvVersions: user?._count.cvVersions ?? 0,

@@ -1,0 +1,83 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+# Un nouveau push annule la vérification précédente de la même branche.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Base vide, créée pour cette exécution puis supprimée. Aucun lien avec Neon.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      AUTH_TRUST_HOST: "true"
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installer les dépendances
+        run: npm ci
+      - name: Créer des secrets jetables
+        run: |
+          echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "CRON_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Tests unitaires
+        run: npm test
+
+      - name: Créer les tables
+        run: npm run db:deploy
+      - name: Build
+        run: npm run build
+
+      - name: Tests de sécurité
+        run: |
+          npm run start > server.log 2>&1 &
+          curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000
+          npm run test:security
+
+      - name: Installer le navigateur de test
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Tests de bout en bout
+        run: npm run test:e2e
+
+      - name: Conserver le rapport en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-de-test
+          path: |
+            playwright-report
+            test-results
+            server.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { getUserSettings } from "@/lib/data/users";
 import { requireUser } from "@/lib/session";
+import { DemoBanner } from "./demo-banner";
 import { LogoutButton } from "./logout-button";
 import { DetectTimeZone } from "./settings/detect-time-zone";
 import { VerifyEmailBanner } from "./settings/verify-email-banner";
@@ -65,8 +66,14 @@ async function AccountSetup() {
   return (
     <>
       {!settings.timeZone && <DetectTimeZone />}
-      {!settings.emailVerified && settings.emailReminders && (
-        <VerifyEmailBanner email={settings.email} />
+      {settings.demoExpiresAt ? (
+        <DemoBanner
+          expiresAt={settings.demoExpiresAt}
+          timeZone={settings.timeZone}
+        />
+      ) : (
+        !settings.emailVerified &&
+        settings.emailReminders && <VerifyEmailBanner email={settings.email} />
       )}
     </>
   );

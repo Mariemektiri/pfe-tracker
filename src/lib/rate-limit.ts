@@ -14,6 +14,9 @@ const LIMITS = {
   "login-email-ip": { max: 10, seconds: 15 * MINUTE },
   "login-email": { max: 50, seconds: 15 * MINUTE },
   "register-ip": { max: 30, seconds: HOUR },
+  // Chaque démonstration crée un compte temporaire dans la base.
+  "demo-ip": { max: 20, seconds: HOUR },
+  "demo-total": { max: 500, seconds: 24 * HOUR },
   "reset-ip": { max: 20, seconds: HOUR },
   "reset-email": { max: 3, seconds: HOUR },
   "cv-analysis": { max: 5, seconds: 24 * HOUR }, // Par utilisateur

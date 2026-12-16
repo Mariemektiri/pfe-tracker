@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
   type CvAnalysisResult,
   findUnknownQuotes,
-} from "../src/lib/cv-analysis-result";
+} from "../../src/lib/cv-analysis-result";
 
 const CV = `# Élève ingénieur
 ## Compétences

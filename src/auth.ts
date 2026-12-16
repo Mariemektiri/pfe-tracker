@@ -4,13 +4,15 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { authConfig } from "@/auth.config";
+import { createDemoUser } from "@/lib/data/demo";
 import { prisma } from "@/lib/prisma";
 import {
+  consume,
   consumeLoginAttempt,
   forgiveLoginAttempt,
   getClientIp,
 } from "@/lib/rate-limit";
-import { loginSchema } from "@/lib/schemas";
+import { loginSchema, timeZoneSchema } from "@/lib/schemas";
 
 // Hash d'un mot de passe aléatoire inconnu, de même coût que les vrais.
 const DUMMY_HASH =
@@ -83,6 +85,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         await forgiveLoginAttempt(parsed.data.email, ip);
         const { id, name, email, sessionVersion } = user;
         return { id, name, email, sessionVersion };
+      },
+    }),
+    // Démonstration : aucun mot de passe, un compte neuf et temporaire par visiteur.
+    Credentials({
+      id: "demo",
+      credentials: {},
+      async authorize(_credentials, request) {
+        const isAllowed =
+          (await consume("demo-ip", getClientIp(request.headers))) &&
+          (await consume("demo-total", "all"));
+        if (!isAllowed) return null;
+
+        // Ajouté par Vercel. Absent ou invalide : le navigateur le donnera ensuite.
+        const timeZone = timeZoneSchema.safeParse(
+          request.headers.get("x-vercel-ip-timezone"),
+        );
+        return createDemoUser(timeZone.data ?? null);
       },
     }),
   ],

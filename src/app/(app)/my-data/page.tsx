@@ -8,9 +8,8 @@ export const metadata: Metadata = { title: "Mes données | PFE Tracker" };
 
 export default async function MyDataPage() {
   const user = await requireUser();
-  const { hasPassword, applications, cvVersions } = await getAccountSummary(
-    user.id,
-  );
+  const { email, hasPassword, applications, cvVersions } =
+    await getAccountSummary(user.id);
 
   return (
     <>
@@ -36,7 +35,7 @@ export default async function MyDataPage() {
           suite, sans retour possible. Téléchargez-les avant si vous voulez les
           garder.
         </p>
-        <DeleteAccountForm hasPassword={hasPassword} />
+        <DeleteAccountForm email={email} hasPassword={hasPassword} />
       </section>
 
       <section className="flex max-w-2xl flex-col gap-3">

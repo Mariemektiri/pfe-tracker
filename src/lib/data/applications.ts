@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import { addDays, dayIn, FOLLOW_UP_DELAY_DAYS } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
+import { computeStats, REPLIED } from "@/lib/stats";
 import type {
   ApplicationCreate,
   ApplicationFilters,
@@ -15,7 +16,6 @@ import { getTimeZone } from "./users";
 // Règle du dossier : chaque fonction reçoit `userId` et l'inclut dans le filtre SQL.
 
 export const AWAITING_REPLY: ApplicationStatus[] = ["APPLIED", "FOLLOWED_UP"];
-const REPLIED: ApplicationStatus[] = ["INTERVIEW", "OFFER", "REJECTED"];
 
 // Les candidatures sans date passent à la fin, quel que soit le sens du tri.
 const ORDER_BY: Record<
@@ -106,16 +106,10 @@ export async function getApplicationStats(userId: string) {
     }),
   ]);
 
-  const byStatus: Partial<Record<ApplicationStatus, number>> = {};
-  let total = 0;
-  let replied = 0;
-  for (const { status, _count } of groups) {
-    byStatus[status] = _count;
-    total += _count;
-    if (REPLIED.includes(status)) replied += _count;
-  }
-  const sent = total - (byStatus.TO_APPLY ?? 0);
-  return { byStatus, total, sent, replied, interviewed };
+  return computeStats(
+    Object.fromEntries(groups.map(({ status, _count }) => [status, _count])),
+    interviewed,
+  );
 }
 
 export async function createApplication(

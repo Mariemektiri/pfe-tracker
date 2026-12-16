@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { mutedText, primaryButton } from "@/components/ui";
 import { getApplication } from "@/lib/data/applications";
 import { listCvVersions } from "@/lib/data/cv-versions";
+import { isDemoUser } from "@/lib/data/demo";
 import { getTimeZone } from "@/lib/data/users";
 import { formatShortDateTime } from "@/lib/dates";
 import { getRemaining } from "@/lib/rate-limit";
@@ -24,6 +25,7 @@ export default async function NewAnalysisPage({
   const { id } = await readIds(params);
   const application = await getApplication(user.id, id);
   if (!application) notFound();
+  if (await isDemoUser(user.id)) return <DemoNotice />;
   const [cvs, { remaining, resetAt }, timeZone] = await Promise.all([
     listCvVersions(user.id),
     getRemaining("cv-analysis", user.id),
@@ -65,6 +67,22 @@ export default async function NewAnalysisPage({
           />
         </>
       )}
+    </>
+  );
+}
+
+function DemoNotice() {
+  return (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight">Analyser mon CV</h1>
+      <p className="max-w-2xl">
+        L&apos;analyse IA est désactivée dans la démonstration, car chaque
+        analyse est payante. Pour voir un exemple de résultat, ouvrez la
+        candidature « Bibliofiction ».
+      </p>
+      <Link href="/applications" className={`self-start ${primaryButton}`}>
+        Voir les candidatures
+      </Link>
     </>
   );
 }

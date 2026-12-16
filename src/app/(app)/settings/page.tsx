@@ -21,11 +21,19 @@ export default async function SettingsPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Préférences</h1>
-      <p className={`${mutedText} wrap-anywhere`}>
-        Adresse e-mail : {settings?.email} (
-        {settings?.emailVerified ? "confirmée" : "à confirmer"})
-      </p>
-      <RemindersForm enabled={settings?.emailReminders ?? false} />
+      {settings?.demoExpiresAt ? (
+        <p className={mutedText}>
+          Le rappel quotidien par e-mail n&apos;existe pas dans la démonstration.
+        </p>
+      ) : (
+        <>
+          <p className={`${mutedText} wrap-anywhere`}>
+            Adresse e-mail : {settings?.email} (
+            {settings?.emailVerified ? "confirmée" : "à confirmer"})
+          </p>
+          <RemindersForm enabled={settings?.emailReminders ?? false} />
+        </>
+      )}
       <TimeZoneForm
         // Reprend le fuseau détecté si la détection se termine sur cette page.
         key={String(Boolean(settings?.timeZone))}

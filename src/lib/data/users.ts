@@ -12,6 +12,7 @@ export const getUserSettings = cache((userId: string) =>
       emailVerified: true,
       emailReminders: true,
       timeZone: true,
+      demoExpiresAt: true,
     },
   }),
 );
