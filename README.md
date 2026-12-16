@@ -15,6 +15,7 @@ A PFE search means many applications running at the same time, each at a differe
 - Which companies have I not heard back from, and when should I follow up?
 - What did this offer say, now that the page is gone?
 - When is my next interview, and what did I plan to ask?
+- Which version of my CV did I send to this company?
 - Does this version of my CV match this offer?
 
 ## The solution
@@ -22,8 +23,9 @@ A PFE search means many applications running at the same time, each at a differe
 - **Kanban board**: six statuses, from *to apply* to *offer* or *rejected*, with drag and drop. The response rate and the number of interviews are calculated for you.
 - **Follow-ups**: a date is suggested 7 days after you apply, late ones are highlighted, and a follow-up email is ready to copy. A daily email lists what is due and tomorrow's interviews, in your time zone.
 - **Interviews**: date, type, location or video link, and preparation notes for each application.
+- **The CV you sent**: each application keeps its own Overleaf link and the exact PDF you sent, and one page lists them all.
 - **CV versions and AI analysis**: Claude compares a CV with an offer, lists the skills that are visible, hard to see or missing, suggests a title and profile, and proposes 5 likely interview questions. It is told never to invent experience, and the server flags any quote it cannot find in the CV.
-- **Your data stays yours**: export everything as JSON, or delete the account and all its data.
+- **Your data stays yours**: export it as JSON (the PDFs open from the CV page), or delete the account and all its data.
 
 ## Screenshots
 

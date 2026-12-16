@@ -62,6 +62,7 @@ La table `Account`, imposée par Auth.js, contient le lien avec le compte Google
 | followUpAt | Date? | Date de la **prochaine relance prévue** |
 | contact | String? | Nom, e-mail ou téléphone, en texte libre |
 | notes | Text? | |
+| cvUrl | String? | Lien du projet Overleaf où le CV est adapté à cette offre |
 | createdAt, updatedAt | DateTime | |
 
 - **Seuls l'entreprise et le poste sont obligatoires**, pour enregistrer une offre repérée en quelques secondes.
@@ -105,7 +106,21 @@ Un entretien n'a pas de `userId` : son propriétaire est celui de la candidature
 | content | Text | CV en Markdown |
 | createdAt, updatedAt | DateTime | |
 
-Le contenu est du texte et non un PDF : l'IA peut le lire et le modifier, et aucun stockage de fichiers n'est nécessaire. En contrepartie, l'application ne gère pas la mise en page.
+Le contenu est du texte et non un PDF : l'IA peut le lire et le modifier, sans lecture de PDF. En contrepartie, l'application ne gère pas la mise en page.
+
+### SentCv (CV envoyé)
+
+| Champ | Type | Contenu |
+|---|---|---|
+| applicationId | String | Candidature concernée, et identifiant : un seul PDF par candidature |
+| fileName | String | Nom du fichier |
+| size | Int | Taille en octets |
+| pdf | Bytes | Le fichier, 2 Mo maximum |
+| addedAt | DateTime | |
+
+- **Le PDF est gardé en plus du lien Overleaf**, car le projet peut changer après l'envoi. Le PDF montre ce que l'entreprise a reçu.
+- **Le fichier est dans PostgreSQL**, sans service de stockage à ajouter : mêmes règles d'accès, et suppression avec la candidature. En contrepartie, les fichiers utilisent la place de la base.
+- **Une table séparée**, pour qu'une liste ou une fiche ne charge jamais les fichiers.
 
 ### CvAnalysis (analyse IA)
 
@@ -184,7 +199,7 @@ stateDiagram-v2
 | `/dashboard` | « À faire » (relances dues et prochains entretiens), statistiques et tableau Kanban. Une relance due est surlignée en jaune. | Oui |
 | `/applications` | Liste avec recherche, filtre par statut et tri par date | Oui |
 | `/applications/new` | Nouvelle candidature | Oui |
-| `/applications/[id]` | Détail, notes, historique, entretiens, analyses IA du CV | Oui |
+| `/applications/[id]` | Détail, notes, historique, entretiens, CV envoyé, analyses IA du CV | Oui |
 | `/applications/[id]/edit` | Modification | Oui |
 | `/interviews` | Mes prochains entretiens, puis les entretiens passés | Oui |
 | `/applications/[id]/interviews/new`, `/interviews/[id]/edit` | Ajout et modification d'un entretien | Oui |
@@ -192,7 +207,7 @@ stateDiagram-v2
 | `/my-data` | Mes données : export JSON et suppression du compte | Oui |
 | `/verify-email` | Confirmation de l'adresse e-mail | Non |
 | `/forgot-password`, `/reset-password` | Demander un lien, puis choisir un nouveau mot de passe | Non |
-| `/cv` | Liste des versions du CV | Oui |
+| `/cv` | CV de chaque candidature (PDF et Overleaf), puis versions de base | Oui |
 | `/cv/new`, `/cv/[id]` | Ajout et modification d'une version | Oui |
 | `/applications/[id]/analyses/new` | Choix d'un CV, texte de l'offre, lancement de l'analyse IA | Oui |
 | `/applications/[id]/analyses/[analysisId]` | Résultat d'une analyse enregistrée | Oui |
@@ -223,6 +238,7 @@ Les boutons, champs et cartes partagent les styles de `src/components/ui.ts`.
 | `POST /api/applications` | Créer une candidature |
 | `GET, PATCH, DELETE /api/applications/[id]` | Lire, modifier, supprimer |
 | `GET, POST /api/applications/[id]/interviews` | Lister ou ajouter les entretiens d'une candidature |
+| `GET /api/applications/[id]/cv` | Afficher le PDF envoyé |
 | `PATCH, DELETE /api/interviews/[id]` | Modifier ou supprimer un entretien |
 | `GET, POST /api/cv-versions` | Lister ou créer |
 | `GET, PATCH, DELETE /api/cv-versions/[id]` | Lire, modifier, supprimer |
@@ -290,9 +306,10 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 Un recruteur peut essayer l'application sans s'inscrire, depuis l'accueil ou la page de connexion.
 
 - **Un compte par visiteur, et non un compte partagé.** Avec un mot de passe public, n'importe qui pourrait vider ou salir les données que voit le suivant, et se déconnecter couperait la session de tout le monde.
-- **Données fictives** (`src/lib/demo-data.ts`) : 10 candidatures couvrant tous les statuts, des entretiens, deux CV et une analyse. Les dates sont calculées à partir du jour de la visite.
+- **Données fictives** (`src/lib/demo-data.ts`) : 10 candidatures couvrant tous les statuts, des entretiens, deux versions de CV, deux PDF envoyés et une analyse. Les dates sont calculées à partir du jour de la visite.
 - **Durée** : le compte et ses données sont supprimés après 24 heures, par la tâche horaire ou à la création de la démonstration suivante.
 - **Analyse IA désactivée** : elle est payante, et des visiteurs anonymes épuiseraient le quota commun. Un exemple rédigé à la main est affiché, et présenté comme tel.
+- **Ajout de PDF désactivé** : des visiteurs anonymes pourraient remplir la base.
 - **Aucun e-mail** : l'adresse se termine par `.invalid`, un domaine réservé qui n'existe pas.
 
 ### Session
@@ -411,7 +428,7 @@ Les étapes et les variables sont expliquées dans [DEPLOYMENT.md](DEPLOYMENT.md
 - Envoi automatique de candidatures ou de relances aux entreprises
 - Import automatique des offres
 - Export du CV en PDF
-- Lien entre une candidature et la version du CV envoyée (**à confirmer** : utile pour savoir quel CV a été envoyé, mais absent de la demande initiale)
+- Récupération automatique du PDF depuis Overleaf : l'utilisateur l'ajoute lui-même
 
 ## 10. Ordre de réalisation
 

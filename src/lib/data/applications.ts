@@ -81,6 +81,7 @@ export function getApplication(userId: string, id: string) {
         select: { id: true, cvName: true, createdAt: true },
         orderBy: { createdAt: "desc" },
       },
+      sentCv: { omit: { pdf: true } },
     },
   });
 }

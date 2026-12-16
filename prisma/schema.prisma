@@ -94,6 +94,7 @@ model Application {
   followUpAt DateTime?         @db.Date // Prochaine relance prévue
   contact    String?
   notes      String?           @db.Text
+  cvUrl      String? // Projet Overleaf du CV de cette candidature
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
@@ -101,6 +102,7 @@ model Application {
   interviews    Interview[]
   statusChanges StatusChange[]
   cvAnalyses    CvAnalysis[]
+  sentCv        SentCv?
 
   @@index([userId, status])
   @@index([userId, followUpAt])
@@ -147,6 +149,18 @@ model CvVersion {
   analyses CvAnalysis[]
 
   @@index([userId])
+}
+
+// PDF du CV envoyé avec une candidature. Dans sa propre table : lire une
+// candidature ne charge pas le fichier.
+model SentCv {
+  applicationId String   @id
+  fileName      String
+  size          Int // En octets
+  pdf           Bytes
+  addedAt       DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 }
 
 // Analyse IA d'un CV face à une offre. Jamais modifiée après sa création.

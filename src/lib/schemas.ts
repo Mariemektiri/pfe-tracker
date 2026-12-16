@@ -124,6 +124,7 @@ export const applicationCreateSchema = z.strictObject({
   followUpAt: optionalDay,
   contact: optionalText(500),
   notes: optionalText(50_000),
+  cvUrl: optionalUrl,
 });
 export const applicationUpdateSchema = applicationCreateSchema.partial();
 
@@ -165,6 +166,23 @@ export const cvVersionCreateSchema = z.strictObject({
   content: longText.min(1, "Collez le texte de votre CV."),
 });
 export const cvVersionUpdateSchema = cvVersionCreateSchema.partial();
+
+export const MAX_PDF_BYTES = 2_000_000;
+
+// Le navigateur annonce un type que n'importe qui peut falsifier : on regarde
+// aussi les premiers octets du fichier.
+export const sentCvSchema = z
+  .file("Choisissez un fichier PDF.")
+  .min(1, "Ce fichier est vide.")
+  .max(MAX_PDF_BYTES, "Ce fichier dépasse 2 Mo.")
+  .refine(
+    async (file) => (await file.slice(0, 5).text()) === "%PDF-",
+    "Ce fichier n'est pas un PDF.",
+  );
+
+// Nom donné par l'utilisateur : ni caractère de contrôle, ni chemin de dossier.
+export const cleanFileName = (name: string) =>
+  name.replace(/[\p{C}/\\]/gu, "").trim().slice(-150) || "cv.pdf";
 
 export const cvAnalysisRequestSchema = z.strictObject({
   cvVersionId: idSchema,

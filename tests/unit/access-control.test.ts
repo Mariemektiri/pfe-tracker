@@ -54,6 +54,7 @@ const applications = await import("@/lib/data/applications");
 const interviews = await import("@/lib/data/interviews");
 const cvVersions = await import("@/lib/data/cv-versions");
 const cvAnalyses = await import("@/lib/data/cv-analyses");
+const sentCvs = await import("@/lib/data/sent-cvs");
 const { applicationCreateSchema } = await import("@/lib/schemas");
 
 function signIn(cookieVersion: number, databaseVersion: number | null) {
@@ -177,6 +178,15 @@ describe("données (IDOR) : chaque requête est limitée à l'utilisateur", () =
       cvVersions.createCvVersion(BOB, { name: "A", content: "B" }),
     updateCvVersion: () => cvVersions.updateCvVersion(BOB, id, { name: "A" }),
     deleteCvVersion: () => cvVersions.deleteCvVersion(BOB, id),
+    listSentCvs: () => sentCvs.listSentCvs(BOB),
+    getSentCv: () => sentCvs.getSentCv(BOB, id),
+    saveSentCv: () =>
+      sentCvs.saveSentCv(BOB, id, {
+        fileName: "cv.pdf",
+        size: 1,
+        pdf: new Uint8Array(1),
+      }),
+    deleteSentCv: () => sentCvs.deleteSentCv(BOB, id),
     createCvAnalysis: () =>
       cvAnalyses.createCvAnalysis(
         BOB,
@@ -190,7 +200,13 @@ describe("données (IDOR) : chaque requête est limitée à l'utilisateur", () =
   };
 
   test("aucune fonction n'est oubliée dans ce test", () => {
-    const exported = [applications, interviews, cvVersions, cvAnalyses].flatMap(
+    const exported = [
+      applications,
+      interviews,
+      cvVersions,
+      cvAnalyses,
+      sentCvs,
+    ].flatMap(
       (module) =>
         Object.entries(module)
           .filter(([, value]) => typeof value === "function")

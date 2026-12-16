@@ -70,6 +70,7 @@ const alice = new Client();
 const bob = new Client();
 const anonymous = new Client();
 const emails: string[] = [];
+const ALICE_PDF = new Uint8Array(Buffer.from("%PDF-1.4 secret-alice"));
 const ids = { application: "", interview: "", cvVersion: "" };
 
 async function createLoggedInUser(client: Client) {
@@ -106,6 +107,14 @@ before(async () => {
   ids.cvVersion = await created(
     await alice.send("POST", "/api/cv-versions", { name: "CV", content: "A" }),
   );
+  await prisma.sentCv.create({
+    data: {
+      applicationId: ids.application,
+      fileName: 'cv-alice l\'"été".pdf',
+      size: ALICE_PDF.length,
+      pdf: ALICE_PDF,
+    },
+  });
 });
 
 after(async () => {
@@ -117,6 +126,7 @@ after(async () => {
 const targetedRequests = (): [string, string, unknown?][] => [
   ["GET", `/api/applications/${ids.application}`],
   ["PATCH", `/api/applications/${ids.application}`, { status: "REJECTED" }],
+  ["GET", `/api/applications/${ids.application}/cv`],
   ["GET", `/api/applications/${ids.application}/interviews`],
   [
     "POST",
@@ -193,6 +203,32 @@ test("IDOR : Bob ne voit ni les CV ni les analyses d'Alice", async () => {
     assert.ok(page.includes("introuvable"), url);
     assert.ok(!page.includes("<textarea"), url);
   }
+});
+
+test("le PDF envoyé n'est lisible que par son propriétaire", async () => {
+  const url = `/api/applications/${ids.application}/cv`;
+  const response = await alice.request(url);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/pdf");
+  assert.match(response.headers.get("cache-control")!, /no-store/);
+  assert.equal(
+    response.headers.get("content-disposition"),
+    "inline; filename*=UTF-8''cv-alice%20l%27%22%C3%A9t%C3%A9%22.pdf",
+  );
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), ALICE_PDF);
+  assert.equal((await anonymous.request(url)).status, 401);
+
+  // Le fichier n'accompagne ni la candidature ni l'export.
+  for (const other of [
+    `/api/applications/${ids.application}`,
+    "/api/me/export",
+  ]) {
+    const text = await (await alice.request(other)).text();
+    assert.ok(text.includes("cv-alice"), other);
+    assert.ok(!text.includes('"pdf"'), other);
+  }
+  assert.ok((await (await alice.request("/cv")).text()).includes("cv-alice"));
+  assert.ok(!(await (await bob.request("/cv")).text()).includes("cv-alice"));
 });
 
 test("IDOR : `userId` dans le corps est refusé", async () => {

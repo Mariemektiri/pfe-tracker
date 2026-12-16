@@ -44,6 +44,7 @@ export default async function EditApplicationPage({
             followUpAt: toDayInput(application.followUpAt),
             contact: application.contact ?? "",
             notes: application.notes ?? "",
+            cvUrl: application.cvUrl ?? "",
           },
         }}
       />

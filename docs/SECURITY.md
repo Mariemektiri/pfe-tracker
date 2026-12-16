@@ -35,12 +35,13 @@ Tout ce qui vient du navigateur peut être modifié par un attaquant. La validat
 | Identifiants dans les adresses | Forme vérifiée dans `withUser` pour l'API et dans `readIds` pour les pages |
 | Filtres, recherche et paramètres des adresses | Schémas Zod. Une valeur invalide est refusée ou ignorée. |
 | Formulaires de connexion, d'inscription et de mot de passe | Schémas Zod |
+| PDF du CV envoyé | 2 Mo maximum, premiers octets d'un PDF, nom de fichier nettoyé. Le contenu n'est pas analysé. |
 | Réponse de l'IA | Schéma Zod, puis vérification des extraits du CV |
 
 Règles appliquées :
 
 - **Champs inconnus refusés** : on ne peut pas ajouter `userId` pour écrire chez quelqu'un d'autre.
-- **Longueurs limitées, et 1 Mo maximum par requête** : évite de remplir la mémoire ou la base.
+- **Longueurs limitées, et taille des requêtes aussi** (1 Mo pour l'API, 2,2 Mo pour les formulaires à cause du PDF) : évite de remplir la mémoire ou la base.
 - **Octet nul et années absurdes refusés** : PostgreSQL les rejette, ce qui provoquait des erreurs 500.
 - **Liens d'offre en `http` ou `https` seulement** : un lien `javascript:` exécuterait du code au clic.
 - **Redirection après connexion limitée au site** : un lien piégé ne peut pas mener vers une fausse page.
@@ -78,6 +79,7 @@ Ils sont définis dans `next.config.ts` et envoyés avec les pages comme avec l'
 | Mot de passe oublié | 3 e-mails par heure et par adresse, 20 demandes par IP | Évite de remplir la boîte de quelqu'un |
 | Analyse IA | 5 par 24 heures et par utilisateur | Chaque analyse est payante |
 | Analyse IA, toute l'application | 200 par 24 heures | Plafonne la facture si quelqu'un crée beaucoup de comptes |
+| Ajout d'un PDF | 50 par 24 heures et par utilisateur | Évite de remplir la base |
 | Export des données | 10 par heure | Opération lourde pour la base |
 | Suppression du compte | 10 essais en 15 minutes | Empêche de deviner le mot de passe depuis une session ouverte |
 
@@ -87,7 +89,7 @@ Les compteurs sont dans PostgreSQL, car les instances de Vercel ne partagent pas
 
 La page `/my-data`, accessible depuis les Préférences, permet de :
 
-- **Exporter** un fichier JSON avec le profil, les CV, les candidatures, les entretiens, l'historique et les analyses. Le hash du mot de passe en est exclu : c'est un secret de sécurité, seule son existence est indiquée.
+- **Exporter** un fichier JSON avec le profil, les CV, les candidatures, les entretiens, l'historique et les analyses. Le hash du mot de passe en est exclu : c'est un secret de sécurité, seule son existence est indiquée. Les PDF n'y sont pas non plus : le fichier donne leur nom, et ils s'ouvrent depuis « Mes CV ».
 - **Supprimer le compte et toutes ses données**, immédiatement et en une seule opération. Il faut entrer son mot de passe, ou son adresse e-mail pour un compte Google : une session laissée ouverte ne suffit pas à tout effacer avec un mot de passe.
 
 Un compte de démonstration est supprimé automatiquement après 24 heures. L'analyse IA et les e-mails y sont désactivés.
@@ -127,7 +129,8 @@ Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre
 - **CV chiffrés par l'application** : non. Une personne ayant accès à la base peut les lire.
 - **Double authentification** : absente.
 - **Inscription** : elle indique si une adresse a déjà un compte.
-- **Nombre de candidatures et de CV** : il n'est pas limité par utilisateur.
+- **Nombre de candidatures et de CV** : il n'est pas limité par utilisateur. Beaucoup de PDF peuvent remplir la base.
+- **Virus dans un PDF** : non recherchés. Seul son propriétaire peut ouvrir le fichier.
 - **Adresse IP** : elle est fiable sur Vercel. Sur un autre hébergement, le serveur placé devant l'application doit fixer l'en-tête `x-real-ip`.
 - **Adresse mal encodée** (par exemple `%E0%A4%A`) : la réponse est une erreur 500 sans détail. Aucune donnée n'est exposée.
 - **Dépendances** : `npm audit` signale 3 alertes élevées, toutes dues au paquet `effect` utilisé par l'outil en ligne de commande de Prisma. La correction automatique proposée change la version de Prisma : elle n'a pas été appliquée.

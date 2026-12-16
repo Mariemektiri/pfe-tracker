@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  experimental: {
+    // PDF du CV envoyé : 2 Mo au maximum (src/lib/schemas.ts), plus l'emballage.
+    serverActions: { bodySizeLimit: "2200kb" },
+  },
   headers: async () => [
     {
       source: "/:path*",

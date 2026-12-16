@@ -8,6 +8,9 @@ import {
   interviewCreateSchema,
   loginParamsSchema,
   registerSchema,
+  cleanFileName,
+  MAX_PDF_BYTES,
+  sentCvSchema,
 } from "@/lib/schemas";
 
 const isValid = (
@@ -173,5 +176,26 @@ describe("adresses et identifiants", () => {
     for (const id of ["", "1", "../autre", "c' OR 1=1 --", "c".repeat(60)]) {
       expect(isValid(idSchema, id), id).toBe(false);
     }
+  });
+});
+
+describe("PDF du CV envoyé", () => {
+  const check = async (content: BlobPart) =>
+    (await sentCvSchema.safeParseAsync(new File([content], "cv.pdf"))).success;
+
+  test("seul un vrai PDF de 2 Mo maximum est accepté", async () => {
+    const ofSize = (size: number) => "%PDF-".padEnd(size, " ");
+    expect(await check(ofSize(MAX_PDF_BYTES))).toBe(true);
+    expect(await check(ofSize(MAX_PDF_BYTES + 1))).toBe(false);
+    expect(await check("")).toBe(false);
+    expect(await check("<script>alert(1)</script>")).toBe(false);
+    expect((await sentCvSchema.safeParseAsync("%PDF-")).success).toBe(false);
+  });
+
+  test("le nom du fichier est nettoyé", () => {
+    expect(cleanFileName("CV été.pdf")).toBe("CV été.pdf");
+    expect(cleanFileName("../a\\b\0\r\n.pdf")).toBe("..ab.pdf");
+    expect(cleanFileName("\n")).toBe("cv.pdf");
+    expect(cleanFileName("x".repeat(300))).toHaveLength(150);
   });
 });

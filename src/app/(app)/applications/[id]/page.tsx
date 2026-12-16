@@ -12,10 +12,12 @@ import { AWAITING_REPLY, getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { dayIn, formatDay, formatShortDateTime } from "@/lib/dates";
 import { buildFollowUpEmail } from "@/lib/follow-up-email";
+import { formatFileSize } from "@/lib/file-size";
 import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { InterviewItem } from "../../interviews/interview-item";
 import { ApplicationControls } from "./application-controls";
+import { SentCv } from "./cv/sent-cv";
 import { FollowUpEmail } from "./follow-up-email";
 
 export const metadata: Metadata = { title: "Candidature | PFE Tracker" };
@@ -163,6 +165,18 @@ export default async function ApplicationPage({
               />
             </Section>
           )}
+          <Section title="CV envoyé">
+            <SentCv
+              applicationId={id}
+              cvUrl={application.cvUrl}
+              file={
+                application.sentCv && {
+                  name: application.sentCv.fileName,
+                  detail: `Ajouté le ${formatShortDateTime(application.sentCv.addedAt, timeZone)}, ${formatFileSize(application.sentCv.size)}`,
+                }
+              }
+            />
+          </Section>
           <Section
             title="Analyse IA du CV"
             action={

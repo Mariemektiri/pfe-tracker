@@ -28,6 +28,7 @@ const EMPTY: ApplicationInput = {
   followUpAt: "",
   contact: "",
   notes: "",
+  cvUrl: "",
 };
 
 const proposedFollowUp = (appliedAt?: string | null) =>
@@ -157,6 +158,20 @@ export function ApplicationForm({
           )}
         </Field>
       </div>
+      <Field
+        label="Lien Overleaf du CV"
+        hint="Le projet où vous adaptez votre CV à cette offre."
+        error={errors.cvUrl?.message}
+      >
+        {(props) => (
+          <input
+            type="url"
+            placeholder="https://"
+            {...props}
+            {...register("cvUrl")}
+          />
+        )}
+      </Field>
       <Field label="Contact" error={errors.contact?.message}>
         {(props) => (
           <input

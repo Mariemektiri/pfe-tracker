@@ -23,6 +23,8 @@ const LIMITS = {
   // Pour toute l'application : plafonne la facture si quelqu'un crée des comptes
   // en série.
   "cv-analysis-total": { max: 200, seconds: 24 * HOUR },
+  // Par utilisateur : évite de remplir la base avec des fichiers.
+  "cv-upload": { max: 50, seconds: 24 * HOUR },
   "data-export": { max: 10, seconds: HOUR },
   "delete-account": { max: 10, seconds: 15 * MINUTE },
 } as const;

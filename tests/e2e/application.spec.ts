@@ -46,6 +46,38 @@ test("de l'inscription à l'ajout d'un entretien", async ({ page }) => {
     await expect(status).toHaveValue("INTERVIEW");
   });
 
+  await test.step("ajout du CV envoyé, retrouvé dans « Mes CV »", async () => {
+    const input = page.getByLabel("PDF du CV envoyé");
+    const pdf = Buffer.from("%PDF-1.4 contenu de test");
+    const add = (name: string, buffer: Buffer) =>
+      input.setInputFiles({ name, mimeType: "application/pdf", buffer });
+
+    await add("faux.pdf", Buffer.from("pas un PDF"));
+    await expect(page.getByText("Ce fichier n'est pas un PDF.")).toBeVisible();
+    await add("trop-gros.pdf", Buffer.alloc(2_000_001));
+    await expect(page.getByText("Ce fichier dépasse 2 Mo.")).toBeVisible();
+
+    await add("CV Entreprise été.pdf", pdf);
+    const link = page.getByRole("link", { name: "CV Entreprise été.pdf" });
+    await expect(link).toBeVisible();
+    const file = await page.request.get((await link.getAttribute("href"))!);
+    expect(await file.body()).toEqual(pdf);
+
+    // Le plus gros fichier permis passe, et remplace le précédent.
+    page.once("dialog", (dialog) => dialog.accept());
+    await add("CV v2.pdf", Buffer.from("%PDF-".padEnd(2_000_000, " ")));
+    await expect(page.getByRole("link", { name: "CV v2.pdf" })).toBeVisible();
+    await expect(link).toHaveCount(0);
+
+    const application = page.url();
+    await page.getByRole("link", { name: "Mes CV" }).click();
+    await expect(page.getByRole("link", { name: "CV v2.pdf" })).toBeVisible();
+    await page.goto(application);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Supprimer le PDF" }).click();
+    await expect(page.getByRole("button", { name: "Ajouter le PDF" })).toBeVisible();
+  });
+
   await test.step("ajout d'un entretien", async () => {
     await page.getByRole("link", { name: "Ajouter un entretien" }).click();
     const date = page.getByLabel("Date et heure (obligatoire)");

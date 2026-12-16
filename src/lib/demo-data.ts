@@ -1,4 +1,5 @@
 import type { CvAnalysisResult } from "./cv-analysis-result";
+import { buildTextPdf } from "./demo-pdf";
 import {
   addDays,
   dayIn,
@@ -41,6 +42,8 @@ type DemoApplication = {
   notes?: string;
   interviews?: DemoInterview[];
   analysis?: CvAnalysisResult;
+  cvUrl?: string;
+  sentCv?: { fileName: string; title: string }; // CV web, avec un titre adapté
 };
 
 const WEB_CV = {
@@ -206,13 +209,19 @@ const APPLICATIONS: DemoApplication[] = [
       [3, "APPLIED"],
     ],
     followUpInDays: FOLLOW_UP_DELAY_DAYS - 3,
+    cvUrl: "https://example.com/overleaf/demotech",
+    sentCv: {
+      fileName: "CV_Demotech_Energie.pdf",
+      title: "Élève ingénieur en informatique : API et bases de données",
+    },
     contact: "recrutement@example.com",
   },
   {
     company: "Prototypia Mobilité",
     position: "Stage PFE application mobile",
     history: [[9, "APPLIED"]],
-    followUpInDays: -2, // En retard : signalée en rouge
+    followUpInDays: -2, // En retard : surlignée
+    cvUrl: "https://example.com/overleaf/prototypia",
     contact: "Sacha Modèle, sacha@example.com",
   },
   {
@@ -249,6 +258,11 @@ const APPLICATIONS: DemoApplication[] = [
       },
     ],
     analysis: ANALYSIS,
+    cvUrl: "https://example.com/overleaf/bibliofiction",
+    sentCv: {
+      fileName: "CV_Bibliofiction.pdf",
+      title: "Élève ingénieur en informatique : React et Node.js",
+    },
   },
   {
     company: "Illustria Jeux",
@@ -321,7 +335,14 @@ export function buildDemoData(timeZone: string, now = new Date()) {
     cvVersions: [WEB_CV, DATA_CV],
     analyzedCv: WEB_CV,
     applications: APPLICATIONS.map(
-      ({ history, followUpInDays, interviews = [], analysis, ...fields }) => {
+      ({
+        history,
+        followUpInDays,
+        interviews = [],
+        analysis,
+        sentCv,
+        ...fields
+      }) => {
         const appliedDaysAgo = history.find(
           ([, status]) => status === "APPLIED",
         )?.[0];
@@ -353,6 +374,17 @@ export function buildDemoData(timeZone: string, now = new Date()) {
             ),
           })),
           analysis: analysis ?? null,
+          sentCv: sentCv
+            ? {
+                fileName: sentCv.fileName,
+                pdf: buildTextPdf(
+                  WEB_CV.content.replace(
+                    "Élève ingénieur en informatique, 5e année",
+                    sentCv.title,
+                  ),
+                ),
+              }
+            : null,
         };
       },
     ),

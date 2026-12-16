@@ -19,6 +19,8 @@ export async function exportUserData(userId: string) {
           interviews: { orderBy: { date: "asc" } },
           statusChanges: { orderBy: { changedAt: "asc" } },
           cvAnalyses: { orderBy: { createdAt: "asc" } },
+          // Les fichiers se téléchargent depuis « Mes CV ».
+          sentCv: { omit: { pdf: true } },
         },
       },
     },

@@ -7,6 +7,7 @@ import {
   applicationCreateSchema,
   cvVersionCreateSchema,
   interviewCreateSchema,
+  sentCvSchema,
 } from "@/lib/schemas";
 
 const NOW = new Date("2026-12-16T21:30:00Z");
@@ -62,6 +63,15 @@ test("l'historique avance dans le temps et finit au statut affiché", () => {
       expect(+change.changedAt, company).toBeGreaterThan(+previous.changedAt);
     }
   }
+});
+
+test("les CV envoyés sont de vrais PDF, propres à chaque candidature", async () => {
+  const files = data.applications.flatMap(({ sentCv }) => sentCv ?? []);
+  expect(files).toHaveLength(2);
+  for (const { pdf, fileName } of files) {
+    await sentCvSchema.parseAsync(new File([pdf], fileName));
+  }
+  expect(files[0].pdf).not.toEqual(files[1].pdf);
 });
 
 test("les heures d'entretien sont celles du fuseau du visiteur", () => {

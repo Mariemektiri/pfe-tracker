@@ -38,13 +38,17 @@ export async function createDemoUser(timeZone: string | null) {
     const cv = user.cvVersions.find(({ name }) => name === analyzedCv.name)!;
 
     for (const application of applications) {
-      const { statusChanges, interviews, analysis, ...fields } = application;
+      const { statusChanges, interviews, analysis, sentCv, ...fields } =
+        application;
       await tx.application.create({
         data: {
           ...fields,
           user: { connect: { id: user.id } },
           statusChanges: { create: statusChanges },
           interviews: { create: interviews },
+          sentCv: sentCv
+            ? { create: { ...sentCv, size: sentCv.pdf.length } }
+            : undefined,
           cvAnalyses: {
             create: analysis
               ? [

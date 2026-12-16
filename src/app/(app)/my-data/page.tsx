@@ -24,7 +24,8 @@ export default async function MyDataPage() {
           <p className={mutedText}>
             Un fichier JSON avec votre profil, vos candidatures ({applications}
             ), leurs entretiens, leur historique et leurs analyses, et vos CV (
-            {cvVersions}). Il contient des données personnelles : gardez-le en
+            {cvVersions}). Les PDF envoyés s&apos;ouvrent un par un depuis « Mes
+            CV ». Ce fichier contient des données personnelles : gardez-le en
             lieu sûr.
           </p>
           <a
