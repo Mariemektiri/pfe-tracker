@@ -6,11 +6,13 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import java.time.LocalDate;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /** An application to an internship offer. The sent PDF is not linked here, so that reading an application never loads the file. */
 @Entity
+@DynamicUpdate // Writes only the changed columns: two simultaneous requests do not undo each other.
 public class Application extends Timestamped {
 
     @Id

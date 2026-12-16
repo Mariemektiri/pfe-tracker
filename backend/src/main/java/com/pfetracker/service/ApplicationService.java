@@ -3,6 +3,7 @@ package com.pfetracker.service;
 import com.pfetracker.dto.request.ApplicationCreateRequest;
 import com.pfetracker.dto.request.ApplicationSort;
 import com.pfetracker.dto.request.ApplicationUpdateRequest;
+import com.pfetracker.dto.request.PageQuery;
 import com.pfetracker.dto.response.ApplicationDetailResponse;
 import com.pfetracker.dto.response.ApplicationResponse;
 import com.pfetracker.dto.response.ApplicationSummaryResponse;
@@ -20,8 +21,9 @@ import com.pfetracker.repository.SentCvRepository;
 import com.pfetracker.repository.StatusChangeRepository;
 import java.time.LocalDate;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ApplicationService {
 
     private static final int FOLLOW_UP_DELAY_DAYS = 7;
+    private static final Sort LATEST_FIRST = Sort.by(Sort.Order.desc("changedAt"), Sort.Order.asc("id"));
 
     private final ApplicationRepository applications;
     private final StatusChangeRepository statusChanges;
@@ -55,28 +58,45 @@ public class ApplicationService {
     }
 
     /** @param status null for every status */
-    public List<ApplicationSummaryResponse> list(
-            String userId, ApplicationStatus status, String search, boolean onlyFollowUpDue, ApplicationSort sort) {
+    public Page<ApplicationSummaryResponse> list(
+            String userId,
+            ApplicationStatus status,
+            String search,
+            boolean onlyFollowUpDue,
+            ApplicationSort sort,
+            PageQuery page) {
         LocalDate today = userTime.today(userId);
         EnumSet<ApplicationStatus> statuses =
                 status == null ? EnumSet.allOf(ApplicationStatus.class) : EnumSet.of(status);
+        // Filtered by the database, not here: otherwise the pages would have missing lines.
+        if (onlyFollowUpDue) statuses.retainAll(ApplicationStatus.AWAITING_REPLY);
         // As today, "%" and "_" in the search text act as wildcards.
-        return applications.search(userId, statuses, "%" + search + "%", sort.toSort()).stream()
-                .map(row -> ApplicationSummaryResponse.from(row, today))
-                .filter(application -> !onlyFollowUpDue || application.followUpDue())
-                .toList();
+        return applications
+                .search(userId, statuses, "%" + search + "%", onlyFollowUpDue, today, page.sortedBy(sort.toSort()))
+                .map(row -> ApplicationSummaryResponse.from(row, today));
     }
 
     public ApplicationDetailResponse get(String userId, String id) {
         Application application = owned(userId, id);
         return new ApplicationDetailResponse(
                 ApplicationResponse.from(application),
-                interviews.findByApplicationIdAndApplicationUserIdOrderByDateAsc(id, userId).stream()
-                        .map(InterviewResponse::from).toList(),
-                statusChanges.findByApplicationIdAndApplicationUserIdOrderByChangedAtDesc(id, userId).stream()
-                        .map(StatusChangeResponse::from).toList(),
+                interviews.findByApplicationIdAndApplicationUserId(
+                                id, userId, PageQuery.EVERYTHING.sortedBy(InterviewService.EARLIEST_FIRST))
+                        .map(InterviewResponse::from).getContent(),
+                history(id, userId, PageQuery.EVERYTHING).getContent(),
                 analyses.findInfos(id, userId).stream().map(CvAnalysisSummaryResponse::from).toList(),
                 sentCvs.findInfo(id, userId).map(SentCvResponse::from).orElse(null));
+    }
+
+    /** Every change of status, latest first. The oldest line is the creation. */
+    public Page<StatusChangeResponse> statusChanges(String userId, String id, PageQuery page) {
+        owned(userId, id); // "Not found" rather than an empty list.
+        return history(id, userId, page);
+    }
+
+    private Page<StatusChangeResponse> history(String id, String userId, PageQuery page) {
+        return statusChanges.findByApplicationIdAndApplicationUserId(id, userId, page.sortedBy(LATEST_FIRST))
+                .map(StatusChangeResponse::from);
     }
 
     @Transactional

@@ -4,9 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A person, or a temporary demo account. Never returned by the API: it holds the password hash. */
 @Entity
+@DynamicUpdate // Writes only the changed columns: two simultaneous requests do not undo each other.
 public class User extends Timestamped {
 
     @Id

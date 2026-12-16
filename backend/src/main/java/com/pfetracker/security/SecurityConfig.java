@@ -154,6 +154,7 @@ class SecurityConfig {
         cors.setAllowedOrigins(List.of(properties.url())); // The exact origin, never "*".
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         cors.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE));
+        cors.setExposedHeaders(List.of("X-Total-Count"));
         cors.setAllowCredentials(true); // Allows the cookies.
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

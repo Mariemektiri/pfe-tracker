@@ -2,12 +2,14 @@ package com.pfetracker.service;
 
 import com.pfetracker.entity.User;
 import com.pfetracker.repository.UserRepository;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import org.springframework.stereotype.Service;
 
@@ -18,13 +20,19 @@ class UserTime {
     private static final ZoneId DEFAULT = ZoneId.of("Europe/Paris");
 
     private final UserRepository users;
+    private final Clock clock;
 
-    UserTime(UserRepository users) {
+    UserTime(UserRepository users, Clock clock) {
         this.users = users;
+        this.clock = clock;
+    }
+
+    Instant now() {
+        return clock.instant();
     }
 
     LocalDate today(String userId) {
-        return LocalDate.now(zoneOf(userId));
+        return LocalDate.now(clock.withZone(zoneOf(userId)));
     }
 
     /** "2026-12-20T10:00" is read in the user's time zone; with an offset, it is already exact. */
@@ -32,9 +40,18 @@ class UserTime {
         boolean hasOffset = date.endsWith("Z") || date.indexOf('+') > 0 || date.lastIndexOf('-') > date.indexOf('T');
         Instant instant = hasOffset
                 ? OffsetDateTime.parse(date).toInstant()
-                // When clocks go back, 2:30 exists twice. JavaScript takes the second one.
-                : LocalDateTime.parse(date).atZone(zoneOf(userId)).withLaterOffsetAtOverlap().toInstant();
+                : toInstant(LocalDateTime.parse(date), zoneOf(userId));
         return instant.truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /**
+     * Same calculation as parseDateTimeInput in src/lib/dates.ts. Java's own rule differs for the hours
+     * that exist twice, or never, when clocks change.
+     */
+    private static Instant toInstant(LocalDateTime local, ZoneId zone) {
+        Instant asUtc = local.toInstant(ZoneOffset.UTC);
+        Instant guess = asUtc.minusSeconds(zone.getRules().getOffset(asUtc).getTotalSeconds());
+        return asUtc.minusSeconds(zone.getRules().getOffset(guess).getTotalSeconds());
     }
 
     private ZoneId zoneOf(String userId) {

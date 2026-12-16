@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.pfetracker.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -32,6 +33,12 @@ public abstract class HttpTest {
     @Autowired protected JsonMapper json;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected UserRepository users;
+
+    /** All the tests share one address, and would together exceed 30 sign-ups per hour. */
+    @BeforeEach
+    void resetRateLimits() {
+        jdbc.update("delete from \"RateLimit\"");
+    }
 
     protected static String newEmail() {
         return "user" + COUNTER.incrementAndGet() + "@example.com";

@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -114,7 +115,7 @@ class RepositoryTest {
                 + "\"position\":\"B\",\"offerUrl\":null,\"offerText\":null,\"status\":\"FOLLOWED_UP\","
                 + "\"appliedAt\":\"2026-12-16T00:00:00.000Z\",\"followUpAt\":null,\"contact\":null,\"notes\":null,"
                 + "\"cvUrl\":null,\"createdAt\":\"2026-12-16T20:49:06.332Z\",\"updatedAt\":\"2026-12-16T20:49:06.000Z\"}");
-        assertThat(statusChanges.findByApplicationIdAndApplicationUserIdOrderByChangedAtDesc(read.getId(), alice))
+        assertThat(statusChanges.findByApplicationIdAndApplicationUserId(read.getId(), alice, Pageable.unpaged()))
                 .singleElement().satisfies(change -> assertThat(change.getId()).startsWith("init_"));
     }
 
@@ -155,15 +156,15 @@ class RepositoryTest {
         reload();
 
         assertThat(applications.findByIdAndUserId(id, bob)).isEmpty();
-        assertThat(applications.search(bob, ALL, "%", Sort.unsorted())).isEmpty();
+        assertThat(applications.search(bob, ALL, "%", false, null, Pageable.unpaged())).isEmpty();
         assertThat(applications.countByStatus(bob)).isEmpty();
         assertThat(applications.countInterviewed(bob)).isZero();
         assertThat(applications.deleteByIdAndUserId(id, bob)).isZero();
-        assertThat(statusChanges.findByApplicationIdAndApplicationUserIdOrderByChangedAtDesc(id, bob)).isEmpty();
+        assertThat(statusChanges.findByApplicationIdAndApplicationUserId(id, bob, Pageable.unpaged())).isEmpty();
         assertThat(interviews.findByIdAndApplicationUserId(interview, bob)).isEmpty();
-        assertThat(interviews.findByApplicationIdAndApplicationUserIdOrderByDateAsc(id, bob)).isEmpty();
-        assertThat(interviews.findByApplicationUserIdAndDateGreaterThanEqualOrderByDateAsc(bob, date)).isEmpty();
-        assertThat(interviews.findByApplicationUserIdAndDateLessThanOrderByDateDesc(bob, date.plusSeconds(1)))
+        assertThat(interviews.findByApplicationIdAndApplicationUserId(id, bob, Pageable.unpaged())).isEmpty();
+        assertThat(interviews.findByApplicationUserIdAndDateGreaterThanEqualOrderByDateAscIdAsc(bob, date)).isEmpty();
+        assertThat(interviews.findByApplicationUserIdAndDateLessThan(bob, date.plusSeconds(1), Pageable.unpaged()))
                 .isEmpty();
         assertThat(interviews.deleteByIdAndUserId(interview, bob)).isZero();
         assertThat(cvVersions.findByIdAndUserId(cv.getId(), bob)).isEmpty();
@@ -177,13 +178,13 @@ class RepositoryTest {
         assertThat(analyses.findInfos(id, bob)).isEmpty();
 
         // The same calls work for the owner, so the checks above prove something.
-        assertThat(applications.search(alice, ALL, "%", Sort.unsorted())).hasSize(1);
+        assertThat(applications.search(alice, ALL, "%", false, null, Pageable.unpaged())).hasSize(1);
         assertThat(applications.countInterviewed(alice)).isEqualTo(1);
-        assertThat(statusChanges.findByApplicationIdAndApplicationUserIdOrderByChangedAtDesc(id, alice)).hasSize(1);
+        assertThat(statusChanges.findByApplicationIdAndApplicationUserId(id, alice, Pageable.unpaged())).hasSize(1);
         assertThat(interviews.findByIdAndApplicationUserId(interview, alice)).isPresent();
-        assertThat(interviews.findByApplicationIdAndApplicationUserIdOrderByDateAsc(id, alice)).hasSize(1);
-        assertThat(interviews.findByApplicationUserIdAndDateGreaterThanEqualOrderByDateAsc(alice, date)).hasSize(1);
-        assertThat(interviews.findByApplicationUserIdAndDateLessThanOrderByDateDesc(alice, date.plusSeconds(1)))
+        assertThat(interviews.findByApplicationIdAndApplicationUserId(id, alice, Pageable.unpaged())).hasSize(1);
+        assertThat(interviews.findByApplicationUserIdAndDateGreaterThanEqualOrderByDateAscIdAsc(alice, date)).hasSize(1);
+        assertThat(interviews.findByApplicationUserIdAndDateLessThan(alice, date.plusSeconds(1), Pageable.unpaged()))
                 .hasSize(1);
         assertThat(sentCvs.findFile(id, alice)).isPresent();
         assertThat(sentCvs.findInfo(id, alice)).hasValueSatisfying(
@@ -204,15 +205,15 @@ class RepositoryTest {
 
         Sort byFollowUp = Sort.by(Sort.Order.asc("followUpAt").nullsLast(), Sort.Order.asc("id"));
         Sort byFollowUpDesc = Sort.by(Sort.Order.desc("followUpAt").nullsLast(), Sort.Order.asc("id"));
-        assertThat(applications.search(alice, ALL, "%", byFollowUp))
+        assertThat(applications.search(alice, ALL, "%", false, null, Pageable.unpaged(byFollowUp)))
                 .extracting(ApplicationRow::company).containsExactly("Beta", "Société Générale");
-        assertThat(applications.search(alice, ALL, "%", byFollowUpDesc))
+        assertThat(applications.search(alice, ALL, "%", false, null, Pageable.unpaged(byFollowUpDesc)))
                 .extracting(ApplicationRow::company).containsExactly("Beta", "Société Générale");
-        assertThat(applications.search(alice, ALL, "%SOCIÉTÉ%", Sort.unsorted())).hasSize(1);
-        assertThat(applications.search(alice, ALL, "%c++%", Sort.unsorted())).hasSize(1);
+        assertThat(applications.search(alice, ALL, "%SOCIÉTÉ%", false, null, Pageable.unpaged())).hasSize(1);
+        assertThat(applications.search(alice, ALL, "%c++%", false, null, Pageable.unpaged())).hasSize(1);
 
         ApplicationRow row = applications
-                .search(alice, EnumSet.of(ApplicationStatus.APPLIED), "%", Sort.unsorted()).get(0);
+                .search(alice, EnumSet.of(ApplicationStatus.APPLIED), "%", false, null, Pageable.unpaged()).getContent().get(0);
         assertThat(ApplicationSummaryResponse.from(row, LocalDate.parse("2026-12-10")).followUpDue()).isTrue();
         assertThat(ApplicationSummaryResponse.from(row, LocalDate.parse("2026-12-09")).followUpDue()).isFalse();
     }
@@ -291,5 +292,18 @@ class RepositoryTest {
     private static CvAnalysisResult result() {
         Suggestion suggestion = new Suggestion(null, "Développeur Java", "raison", List.of("extrait"));
         return new CvAnalysisResult(null, List.of(), List.of(), suggestion, suggestion, List.of(), List.of());
+    }
+
+    /** Two requests at once: one changes the status while the other, started earlier, changes the notes. */
+    @Test
+    void writesOnlyTheChangedColumns() {
+        Application mine = applications.findByIdAndUserId(application.getId(), alice).orElseThrow();
+        jdbc.update("update \"Application\" set \"status\" = 'OFFER' where \"id\" = ?", mine.getId());
+        mine.setNotes("New note");
+        reload();
+
+        Application read = applications.findByIdAndUserId(application.getId(), alice).orElseThrow();
+        assertThat(read.getNotes()).isEqualTo("New note");
+        assertThat(read.getStatus()).isEqualTo(ApplicationStatus.OFFER);
     }
 }

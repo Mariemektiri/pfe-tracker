@@ -223,6 +223,9 @@ class AuthTest extends HttpTest {
         assertThat(allowed.getHeader("Access-Control-Allow-Origin")).isEqualTo(APP);
         assertThat(allowed.getHeader("Access-Control-Allow-Credentials")).isEqualTo("true");
 
+        assertThat(send(get("/api/me").header("Origin", APP)).getHeader("Access-Control-Expose-Headers"))
+                .isEqualTo("X-Total-Count");
+
         for (String origin : List.of(
                 "https://evil.example", "https://app.example.com.evil.example", "http://app.example.com", "null")) {
             MockHttpServletResponse preflight = send(options("/api/applications")

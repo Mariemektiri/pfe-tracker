@@ -2,7 +2,7 @@
 
 Plan for moving the PFE Tracker backend out of Next.js into a Java 17 Spring Boot API in `/backend`, while the Next.js frontend stays almost unchanged.
 
-**Status, 16 December 2026:** phases 0 and 2 are done. In `/backend`, login and the routes for applications, interviews and CV versions are written and tested (part of phases 3, 4 and 6). Nothing is deployed or connected to the frontend: the live application still runs entirely on Next.js.
+**Status, 16 December 2026:** phases 0 and 2 are done. In `/backend`, login, applications, status history, interviews, statistics and CV versions are written and tested (part of phases 3, 4 and 6). Nothing is deployed or connected to the frontend: the live application still runs entirely on Next.js.
 
 The inventory comes from the code at commit `4b52b35`. JSON examples and statuses marked "observed" come from a local run of that version on 16 December 2026.
 
@@ -187,6 +187,21 @@ These reads have no REST route today. Spring must provide them, or the pages can
 | `getRemaining`, `isAnalysisConfigured` | `remaining`, `resetAt`, `configured` | `GET /api/me/analysis-quota` |
 
 `listApplications`, `getApplication`, `listCvVersions` and `getCvVersion` already match an existing route. `isGoogleConfigured` only reads an environment variable and stays in Next.js.
+
+In Spring ✅: `GET /api/me/stats`, `GET /api/interviews`, `GET /api/interviews/{id}`, and one more, `GET /api/applications/{id}/status-changes` (the history alone, latest first).
+
+### Pagination in Spring
+
+The current API has none. To keep the same contract, it is optional: without parameters, the answer is exactly the same as today.
+
+| Subject | Rule |
+|---|---|
+| Lists | Applications, status history, interviews of an application, all interviews |
+| Parameters | `page` from 1, `size` from 1 to 100 (20 if only `page` is given). Anything else: 400 |
+| Body | Still a plain array. The total is in the `X-Total-Count` header |
+| `GET /api/interviews` | Only `past` is paginated, and the header counts the past ones. `upcoming` is always complete |
+
+The board and the dashboard need every application, so they must not send these parameters.
 
 ### Rules hidden in the data layer
 
@@ -625,7 +640,9 @@ Remaining:
 
 ### Phase 4: Applications, interviews, sent CVs, statistics
 
-Written and tested ✅: the existing routes for applications and interviews, reading a PDF, the rate-limit table. Remaining: PDF upload and deletion, statistics, lists for the pages, and the switch.
+Written and tested ✅: the existing routes for applications and interviews, reading a PDF, the rate-limit table. Also the status history, statistics, interviews page and pagination. Remaining: PDF upload and deletion, `GET /api/sent-cvs`, and the switch.
+
+**Checked on 16 December 2026:** the Next.js functions and the Spring API ran on the same temporary database. 2,267 results were compared (1,046 reads of the same rows, then the same writes on both sides, in three time zones): no difference. Ids and creation dates of written rows were ignored, as was the order of the keys in `byStatus`.
 
 - Migrate them together, because an interview can change an application's status.
 - Port the tests for dates, statistics and access control to JUnit.
@@ -770,8 +787,9 @@ These differences are known in advance. Each one needs a contract test.
 | Milliseconds | `…T00:00:00.000Z` | `…T00:00:00Z` for a whole second (checked). **Handled** in `JsonConfig` |
 | `PATCH {}` | Changes `updatedAt` (observed), which is the default sort order | Hibernate writes nothing if nothing changed. **Handled** by `touch()`, called by each update service |
 | Absent, `null` or `""` in a `PATCH` | Three different meanings | A simple Java object cannot tell absent from `null`. **Handled** with `Optional` fields |
+| Two changes of the same object at once | Only the fields sent are written | Hibernate rewrites every column, and one request undoes the other. **Handled** with `@DynamicUpdate` |
 | Unknown body field | 400 | Often ignored. **Handled**: refused, like a number sent for a text |
-| Hour that exists twice when clocks go back, `2026-10-25T02:30` in Paris | Second one, `01:30Z` (checked) | First one, `00:30Z` (checked). **Handled** in `UserTime` |
+| Hour that exists twice when clocks go back, `2026-10-25T02:30` in Paris | Second one, `01:30Z` (checked) | First one, `00:30Z` (checked). Outside Europe the current result can be the first one instead. **Handled** in `UserTime`, which repeats the calculation of `dates.ts` |
 | Time zone names | Accepts `europe/paris` and `EST` (checked) | Both refused by `ZoneId.of` (checked with Java 25). **Handled** in `UserTime` |
 | Text length | Counted as JavaScript does, in UTF-16 units | `String.length()` is the same, but passwords are limited in **bytes** |
 | Text comparison of CV extracts | Unicode-aware regular expressions | Java needs its Unicode options turned on |

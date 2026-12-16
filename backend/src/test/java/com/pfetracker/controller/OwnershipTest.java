@@ -65,7 +65,9 @@ class OwnershipTest extends HttpTest {
                 new Attack(HttpMethod.PATCH, "/api/applications/{id}", application, "{\"company\":\"Hacked\"}"),
                 new Attack(HttpMethod.GET, "/api/applications/{id}/interviews", application, null),
                 new Attack(HttpMethod.POST, "/api/applications/{id}/interviews", application, INTERVIEW),
+                new Attack(HttpMethod.GET, "/api/applications/{id}/status-changes", application, null),
                 new Attack(HttpMethod.GET, "/api/applications/{id}/cv", application, null),
+                new Attack(HttpMethod.GET, "/api/interviews/{id}", interview, null),
                 new Attack(HttpMethod.PATCH, "/api/interviews/{id}", interview, "{\"notes\":\"Hacked\"}"),
                 new Attack(HttpMethod.DELETE, "/api/interviews/{id}", interview, null),
                 new Attack(HttpMethod.GET, "/api/cv-versions/{id}", cv, null),
@@ -87,6 +89,9 @@ class OwnershipTest extends HttpTest {
         }
         assertThat(call(HttpMethod.GET, "/api/applications", null, bob).getContentAsString()).isEqualTo("[]");
         assertThat(call(HttpMethod.GET, "/api/cv-versions", null, bob).getContentAsString()).isEqualTo("[]");
+        assertThat(call(HttpMethod.GET, "/api/interviews", null, bob).getContentAsString())
+                .isEqualTo("{\"upcoming\":[],\"past\":[]}");
+        assertThat(body(call(HttpMethod.GET, "/api/me/stats", null, bob)).get("total").asInt()).isZero();
     }
 
     /** The same requests work for the owner, in an order where the deletions come last. */

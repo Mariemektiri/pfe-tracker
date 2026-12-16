@@ -2,7 +2,7 @@
 
 Spring Boot 4.1 API that will replace the backend of the Next.js application, module by module. The plan is in [docs/MIGRATION.md](../docs/MIGRATION.md).
 
-**Today:** login, applications, interviews and CV versions work through the API. The frontend does not use it yet.
+**Today:** login, applications, status history, interviews, statistics and CV versions work through the API. The frontend does not use it yet.
 
 ## Run it
 
@@ -19,7 +19,7 @@ The `local` profile only provides a development `AUTH_SECRET`. Without it or a r
 
 Stop the database with `docker compose down`. Add `-v` to erase its data too.
 
-Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker.
+Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker. The rules alone, without Docker: `./mvnw test -Dtest="*ServiceTest,UserTimeTest"`.
 
 | Variable | Default (docker-compose) |
 |---|---|
@@ -53,6 +53,23 @@ curl -i localhost:8090/api/auth/register -H "Content-Type: application/json" \
 ```
 
 The code is in `security`: `SecurityConfig` (what is public, CORS, Google), `TokenService` (signs and checks), `AuthCookies` (writes the cookies), `UserAuthenticationConverter` (compares the token with the database on each request).
+
+## Lists and errors
+
+Without parameters, a list is returned whole. `?page=1&size=20` returns one page, and the `X-Total-Count` header gives the total. Details: [pagination in the migration plan](../docs/MIGRATION.md#pagination-in-spring).
+
+Errors always look like `{"error":{"code":"NOT_FOUND","message":"Élément introuvable."}}`:
+
+| Status | Meaning |
+|---|---|
+| 400 | Invalid field, parameter or JSON |
+| 401 | Not signed in |
+| 403 | Signed in, but the role does not allow it. No route needs it yet |
+| 404 | Unknown object, **or one that belongs to someone else** |
+| 405 | Wrong method. No body, as in the Next.js API |
+| 500 | Unexpected error. The details are in the log only |
+
+`ApiErrors` builds them all, and `ErrorPageController` covers what fails before a controller is reached.
 
 ## The layers
 

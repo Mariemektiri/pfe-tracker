@@ -4,10 +4,12 @@ import com.pfetracker.dto.request.ApplicationCreateRequest;
 import com.pfetracker.dto.request.ApplicationSort;
 import com.pfetracker.dto.request.ApplicationUpdateRequest;
 import com.pfetracker.dto.request.InterviewCreateRequest;
+import com.pfetracker.dto.request.PageQuery;
 import com.pfetracker.dto.response.ApplicationDetailResponse;
 import com.pfetracker.dto.response.ApplicationResponse;
 import com.pfetracker.dto.response.ApplicationSummaryResponse;
 import com.pfetracker.dto.response.InterviewResponse;
+import com.pfetracker.dto.response.StatusChangeResponse;
 import com.pfetracker.entity.ApplicationStatus;
 import com.pfetracker.security.CurrentUserId;
 import com.pfetracker.service.ApiException;
@@ -51,23 +53,25 @@ class ApplicationController {
     }
 
     @GetMapping
-    List<ApplicationSummaryResponse> list(
+    ResponseEntity<List<ApplicationSummaryResponse>> list(
             @CurrentUserId String userId,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "") String q,
             @RequestParam(required = false) String followUpDue,
-            @RequestParam(required = false) String sort) {
+            @RequestParam(required = false) String sort,
+            @Valid PageQuery page) {
         String search = q.strip();
         if (search.length() > 200 || search.indexOf('\0') >= 0) throw invalid("q", "200 caractères maximum.");
         Boolean due = choice("followUpDue", followUpDue, "Valeur invalide.", String::valueOf, true, false);
         ApplicationSort order =
                 choice("sort", sort, "Tri invalide.", ApplicationSort::parameter, ApplicationSort.values());
-        return applications.list(
+        return Paged.list(applications.list(
                 userId,
                 choice("status", status, "Statut invalide.", ApplicationStatus::name, ApplicationStatus.values()),
                 search,
                 Boolean.TRUE.equals(due),
-                order == null ? ApplicationSort.UPDATED_AT_DESC : order);
+                order == null ? ApplicationSort.UPDATED_AT_DESC : order,
+                page));
     }
 
     @PostMapping
@@ -93,9 +97,16 @@ class ApplicationController {
         applications.delete(userId, id);
     }
 
+    @GetMapping("/{id}/status-changes")
+    ResponseEntity<List<StatusChangeResponse>> listStatusChanges(
+            @CurrentUserId String userId, @PathVariable String id, @Valid PageQuery page) {
+        return Paged.list(applications.statusChanges(userId, id, page));
+    }
+
     @GetMapping("/{id}/interviews")
-    List<InterviewResponse> listInterviews(@CurrentUserId String userId, @PathVariable String id) {
-        return interviews.list(userId, id);
+    ResponseEntity<List<InterviewResponse>> listInterviews(
+            @CurrentUserId String userId, @PathVariable String id, @Valid PageQuery page) {
+        return Paged.list(interviews.list(userId, id, page));
     }
 
     @PostMapping("/{id}/interviews")

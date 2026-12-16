@@ -2,10 +2,12 @@ package com.pfetracker.repository;
 
 import com.pfetracker.entity.Application;
 import com.pfetracker.entity.ApplicationStatus;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -25,6 +27,7 @@ public interface ApplicationRepository extends Repository<Application, String> {
     /**
      * @param statuses the statuses to keep: all of them when there is no filter
      * @param pattern an ILIKE pattern: "%" when there is no search
+     * @param dueBy if onlyDue, the last accepted follow-up day
      */
     @Query("""
             select new com.pfetracker.repository.ApplicationRow(
@@ -34,8 +37,15 @@ public interface ApplicationRepository extends Repository<Application, String> {
             where a.userId = :userId
               and a.status in :statuses
               and (a.company ilike :pattern or a.position ilike :pattern)
+              and (:onlyDue = false or a.followUpAt <= :dueBy)
             """)
-    List<ApplicationRow> search(String userId, Collection<ApplicationStatus> statuses, String pattern, Sort sort);
+    Page<ApplicationRow> search(
+            String userId,
+            Collection<ApplicationStatus> statuses,
+            String pattern,
+            boolean onlyDue,
+            LocalDate dueBy,
+            Pageable page);
 
     /** The database deletes the interviews, history, analyses and PDF (ON DELETE CASCADE). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
