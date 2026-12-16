@@ -8,15 +8,14 @@ import { Prisma } from "@/generated/prisma/client";
 import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { consume, getClientIp } from "@/lib/rate-limit";
-import { registerSchema } from "@/lib/schemas";
+import { internalPathSchema, registerSchema } from "@/lib/schemas";
 import { sendVerificationEmail } from "@/lib/verify-email";
 
 export type FormState = { error: string } | null;
 
-// Chemin interne uniquement, pour ne pas rediriger vers un autre site.
 function safeRedirect(value: FormDataEntryValue | null) {
-  const path = typeof value === "string" ? value : "";
-  return /^\/(?![/\\])/.test(path) ? path : "/dashboard";
+  const parsed = internalPathSchema.safeParse(value);
+  return parsed.success ? parsed.data : "/dashboard";
 }
 
 async function signInWithPassword(formData: FormData): Promise<FormState> {

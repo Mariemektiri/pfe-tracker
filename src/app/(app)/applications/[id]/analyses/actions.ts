@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { analyzeCv, isAnalysisConfigured } from "@/lib/cv-analysis";
 import { getApplication, updateApplication } from "@/lib/data/applications";
 import { createCvAnalysis } from "@/lib/data/cv-analyses";
 import { getCvVersion } from "@/lib/data/cv-versions";
 import { consume, giveBack } from "@/lib/rate-limit";
-import { type CvAnalysisRequest, cvAnalysisRequestSchema } from "@/lib/schemas";
+import {
+  type CvAnalysisRequest,
+  cvAnalysisRequestSchema,
+  idSchema,
+} from "@/lib/schemas";
 import { requireUser } from "@/lib/session";
 import type { ActionResult } from "../../actions";
-
-const idSchema = z.string().min(1).max(100);
 
 const failure = (error: string): ActionResult => ({ ok: false, error });
 
@@ -46,9 +47,18 @@ export async function analyzeCvAction(
   if (!(await consume("cv-analysis", userId))) {
     return failure("Vous avez atteint la limite d'analyses par 24 heures.");
   }
+  if (!(await consume("cv-analysis-total", "all"))) {
+    await giveBack("cv-analysis", userId);
+    return failure(
+      "L'analyse IA est très demandée aujourd'hui. Réessayez demain : cet essai n'est pas compté.",
+    );
+  }
   const outcome = await analyzeCv(cv.content, offerText);
   if (!outcome.ok) {
-    if (outcome.retry) await giveBack("cv-analysis", userId);
+    if (outcome.retry) {
+      await giveBack("cv-analysis", userId);
+      await giveBack("cv-analysis-total", "all");
+    }
     return failure(outcome.error);
   }
 

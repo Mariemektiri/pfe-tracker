@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { signedTokenSchema } from "@/lib/schemas";
 import { ResetForm } from "./reset-form";
 
 export const metadata: Metadata = {
@@ -25,6 +26,6 @@ export default function ResetPasswordPage({
 async function TokenForm({
   searchParams,
 }: Pick<PageProps<"/reset-password">, "searchParams">) {
-  const { token } = await searchParams;
-  return <ResetForm token={typeof token === "string" ? token : ""} />;
+  const token = signedTokenSchema.safeParse((await searchParams).token);
+  return <ResetForm token={token.data ?? ""} />;
 }

@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import {
   createInterview,
   deleteInterview,
   updateInterview,
 } from "@/lib/data/interviews";
-import { type InterviewInput, interviewCreateSchema } from "@/lib/schemas";
+import {
+  type InterviewInput,
+  interviewCreateSchema,
+  idSchema,
+} from "@/lib/schemas";
 import { requireUser } from "@/lib/session";
 import type { ActionResult } from "../applications/actions";
-
-const idSchema = z.string().min(1).max(100);
 
 const INVALID: ActionResult = { ok: false, error: "Données invalides." };
 

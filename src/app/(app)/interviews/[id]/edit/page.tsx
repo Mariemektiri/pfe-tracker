@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getInterview } from "@/lib/data/interviews";
 import { getTimeZone } from "@/lib/data/users";
 import { toDateTimeInput } from "@/lib/dates";
+import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { InterviewForm } from "../../interview-form";
 
@@ -14,7 +15,7 @@ export default async function EditInterviewPage({
   params,
 }: PageProps<"/interviews/[id]/edit">) {
   const user = await requireUser();
-  const { id } = await params;
+  const { id } = await readIds(params);
   const interview = await getInterview(user.id, id);
   if (!interview) notFound();
   const timeZone = await getTimeZone(user.id);

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { loginParamsSchema } from "@/lib/schemas";
 import { getSessionUser } from "@/lib/session";
 import { loginWithGoogle } from "./actions";
 import { AuthForm } from "./auth-form";
@@ -31,11 +32,9 @@ async function LoginPanel({
   // renverrait sans fin vers le tableau de bord.
   if (await getSessionUser()) redirect("/dashboard");
 
-  const params = await searchParams;
-  const mode = params.mode === "register" ? "register" : "login";
-  const callbackUrl =
-    typeof params.callbackUrl === "string" ? params.callbackUrl : "";
-  const error = typeof params.error === "string" ? params.error : null;
+  const { mode, callbackUrl, error, reset } = loginParamsSchema.parse(
+    await searchParams,
+  );
 
   return (
     <>
@@ -47,7 +46,7 @@ async function LoginPanel({
           {errorMessage(error)}
         </p>
       )}
-      {params.reset === "1" && (
+      {reset && (
         <p role="status" className="text-sm">
           Votre mot de passe est changé. Connectez-vous avec le nouveau.
         </p>

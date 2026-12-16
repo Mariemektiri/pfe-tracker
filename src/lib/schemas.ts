@@ -6,8 +6,38 @@ import {
 } from "@/generated/prisma/enums";
 import { isValidTimeZone } from "./dates";
 
-const email = z
-  .string()
+// Texte venant de l'extérieur. PostgreSQL refuse l'octet nul : sans ce contrôle,
+// une requête malveillante provoquerait une erreur 500.
+const text = () =>
+  z
+    .string()
+    .refine((value) => !value.includes("\0"), "Caractère non autorisé.");
+
+// Identifiants créés par Prisma (cuid).
+export const idSchema = z.string().regex(/^c[a-z0-9]{8,40}$/);
+
+export const signedTokenSchema = z.string().regex(/^[\w.-]{1,500}$/);
+
+// Chemin interne uniquement, pour ne pas rediriger vers un autre site. L'analyse
+// par `URL` déjoue les formes comme « //site », « /\\site » ou « /<tabulation>/site ».
+const INTERNAL = "http://interne.invalid";
+export const internalPathSchema = text()
+  .max(2000)
+  .refine(
+    (value) =>
+      value.startsWith("/") &&
+      URL.canParse(value, INTERNAL) &&
+      new URL(value, INTERNAL).origin === INTERNAL,
+  );
+
+export const loginParamsSchema = z.object({
+  mode: z.enum(["login", "register"]).catch("login"),
+  callbackUrl: internalPathSchema.or(z.literal("")).catch(""),
+  error: text().max(100).nullable().catch(null),
+  reset: z.literal("1").nullable().catch(null),
+});
+
+const email = text()
   .trim()
   .toLowerCase()
   .pipe(z.email("Adresse e-mail invalide.").max(254));
@@ -17,8 +47,7 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
-const newPassword = z
-  .string()
+const newPassword = text()
   .min(12, "Le mot de passe doit contenir au moins 12 caractères.")
   // bcrypt ignore tout ce qui dépasse 72 octets.
   .refine(
@@ -27,46 +56,52 @@ const newPassword = z
   );
 
 export const registerSchema = z.object({
-  name: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+  name: text().trim().min(1, "Le nom est obligatoire.").max(100),
   email,
   password: newPassword,
 });
 
 export const forgotPasswordSchema = z.object({ email });
 export const resetPasswordSchema = z.object({
-  token: z.string().max(500),
+  token: signedTokenSchema,
   password: newPassword,
 });
 
 // Les objets sont stricts : un champ inconnu, comme `userId`, est refusé.
 const required = (message: string) =>
-  z.string().trim().min(1, message).max(200, "200 caractères maximum.");
-const longText = z.string().trim().max(50_000, "50 000 caractères maximum.");
+  text().trim().min(1, message).max(200, "200 caractères maximum.");
+const longText = text().trim().max(50_000, "50 000 caractères maximum.");
 
 // Sert aussi à n'afficher en lien cliquable que les adresses web.
 export const isWebUrl = (value: string) => z.httpUrl().safeParse(value).success;
 
 // Un champ de formulaire vide vaut "" : il est enregistré comme `null`.
 const optionalText = (max: number) =>
-  z
-    .string()
+  text()
     .trim()
     .max(max, `${max.toLocaleString("fr-FR")} caractères maximum.`)
     .transform((value) => value || null)
     .nullish();
 
+// Une année absurde comme 0000 est refusée par PostgreSQL.
+const hasRealisticYear = (value: string) => {
+  const year = Number(value.slice(0, 4));
+  return year >= 2000 && year <= 2100;
+};
+
 const optionalDay = z
   .string()
   .refine(
-    (value) => value === "" || z.iso.date().safeParse(value).success,
+    (value) =>
+      value === "" ||
+      (z.iso.date().safeParse(value).success && hasRealisticYear(value)),
     "Date invalide.",
   )
   .transform((value) => (value ? new Date(value) : null))
   .nullish();
 
 // http(s) uniquement : un lien `javascript:` exécuterait du code au clic.
-const optionalUrl = z
-  .string()
+const optionalUrl = text()
   .trim()
   .max(2000, "Lien trop long.")
   .refine(
@@ -103,7 +138,7 @@ export const applicationSorts = [
 
 export const applicationFiltersSchema = z.object({
   status: statusSchema.optional(),
-  q: z.string().trim().max(200).optional(),
+  q: text().trim().max(200).optional(),
   followUpDue: z.enum(["true", "false"]).optional(),
   sort: z.enum(applicationSorts).optional(),
 });
@@ -111,11 +146,13 @@ export const applicationFiltersSchema = z.object({
 export const interviewCreateSchema = z.strictObject({
   // Sans décalage horaire (champ du formulaire), l'heure est celle du fuseau de
   // l'utilisateur. La conversion est faite dans src/lib/data/interviews.ts.
-  date: z.iso.datetime({
-    offset: true,
-    local: true,
-    error: "Date et heure obligatoires.",
-  }),
+  date: z.iso
+    .datetime({
+      offset: true,
+      local: true,
+      error: "Date et heure obligatoires.",
+    })
+    .refine(hasRealisticYear, "Date invalide."),
   type: z.enum(InterviewType, "Type invalide."),
   mode: z.enum(InterviewMode, "Format invalide."),
   location: optionalText(500),
@@ -130,7 +167,7 @@ export const cvVersionCreateSchema = z.strictObject({
 export const cvVersionUpdateSchema = cvVersionCreateSchema.partial();
 
 export const cvAnalysisRequestSchema = z.strictObject({
-  cvVersionId: z.string().min(1, "Choisissez un CV.").max(100),
+  cvVersionId: idSchema,
   // Le minimum évite de dépenser une analyse pour un collage incomplet.
   offerText: longText.min(100, "Collez le texte complet de l'offre."),
 });
@@ -149,6 +186,11 @@ export type ApplicationFilters = z.output<typeof applicationFiltersSchema>;
 export type InterviewInput = z.input<typeof interviewCreateSchema>;
 export type InterviewCreate = z.output<typeof interviewCreateSchema>;
 export type InterviewUpdate = z.output<typeof interviewUpdateSchema>;
+// Mot de passe, ou adresse e-mail pour un compte Google sans mot de passe.
+export const deleteAccountSchema = z.strictObject({
+  confirmation: z.string().min(1).max(254),
+});
+
 export type CvAnalysisRequest = z.output<typeof cvAnalysisRequestSchema>;
 export type CvVersionCreate = z.output<typeof cvVersionCreateSchema>;
 export type CvVersionUpdate = z.output<typeof cvVersionUpdateSchema>;

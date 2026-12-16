@@ -3,10 +3,11 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { hash } from "bcryptjs";
+import { deleteAccount, exportUserData } from "../src/lib/data/account";
 import { prisma } from "../src/lib/prisma";
 
 const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
@@ -467,6 +468,173 @@ test("les liens dangereux ou invalides sont refusés", async () => {
       offerUrl,
     });
     assert.equal(response.status, 400, offerUrl);
+  }
+});
+
+test("une entrée hostile est refusée proprement, jamais par une erreur 500", async () => {
+  const valid = { company: "X", position: "Y" };
+  const post = (body: unknown) =>
+    ["POST", "/api/applications", body] as [string, string, unknown];
+  const cases: [number, string, string, unknown?][] = [
+    [404, "GET", "/api/applications/%00"],
+    [404, "PATCH", "/api/applications/abc", {}],
+    [404, "DELETE", `/api/cv-versions/${"c".repeat(5000)}`],
+    [404, "PATCH", "/api/interviews/..%2F..", {}],
+    [400, "GET", "/api/applications?q=%00"],
+    [400, "GET", "/api/applications?status=AUTRE"],
+    [400, ...post({ ...valid, notes: "a\0b" })],
+    [400, ...post({ ...valid, company: "\0" })],
+    [400, ...post({ ...valid, appliedAt: "0000-01-01" })],
+    [400, ...post({ ...valid, company: { contains: "" } })],
+    [400, ...post({ ...valid, statusChanges: { create: {} } })],
+    [400, ...post([])],
+    [413, ...post({ ...valid, notes: "a".repeat(2_000_000) })],
+    [400, "POST", "/api/cv-versions", { name: "X", content: "\0" }],
+    [
+      400,
+      "POST",
+      `/api/applications/${ids.application}/interviews`,
+      { date: "0000-01-01T00:00", type: "HR", mode: "REMOTE" },
+    ],
+  ];
+  for (const [status, method, url, body] of cases) {
+    const response = await bob.send(method, url, body);
+    assert.equal(response.status, status, `${method} ${url.slice(0, 60)}`);
+  }
+  for (const url of ["/applications/%00", "/applications?q=%00", "/cv/x"]) {
+    const page = await (await bob.request(url)).text();
+    assert.ok(!page.includes("Impossible d"), url);
+  }
+});
+
+test("les en-têtes de sécurité sont présents partout", async () => {
+  for (const url of ["/", "/login", "/dashboard", "/api/applications"]) {
+    const { headers } = await anonymous.request(url);
+    const policy = headers.get("content-security-policy") ?? "";
+    for (const rule of [
+      "default-src 'self'",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+    ]) {
+      assert.ok(policy.includes(rule), `${url} ${rule}`);
+    }
+    assert.match(
+      headers.get("strict-transport-security") ?? "",
+      /max-age=\d{8}/,
+      url,
+    );
+    assert.equal(headers.get("x-frame-options"), "DENY", url);
+    assert.equal(headers.get("x-content-type-options"), "nosniff", url);
+    assert.equal(headers.get("referrer-policy"), "same-origin", url);
+    assert.equal(headers.get("x-powered-by"), null, url);
+  }
+  const api = await bob.request("/api/applications");
+  assert.equal(api.headers.get("cache-control"), "private, no-store");
+});
+
+test("l'export contient toutes ses données, aucun secret et rien des autres", async () => {
+  const dave = new Client();
+  await createLoggedInUser(dave);
+  const id = await created(
+    await dave.send("POST", "/api/applications", {
+      company: "Entreprise de Dave",
+      position: "Stage",
+      notes: "note de Dave",
+    }),
+  );
+  await created(
+    await dave.send("POST", `/api/applications/${id}/interviews`, {
+      date: "2030-02-01T09:00:00Z",
+      type: "HR",
+      mode: "REMOTE",
+      notes: "entretien de Dave",
+    }),
+  );
+  await created(
+    await dave.send("POST", "/api/cv-versions", {
+      name: "CV",
+      content: "cv de Dave",
+    }),
+  );
+
+  const response = await dave.request("/api/me/export");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-disposition")!, /attachment/);
+  const text = await response.text();
+  for (const expected of ["note de Dave", "entretien de Dave", "cv de Dave"]) {
+    assert.ok(text.includes(expected), expected);
+  }
+  assert.ok(!/passwordHash|\$2[aby]\$|_token/.test(text));
+  assert.ok(JSON.parse(text).profile.hasPassword);
+  const other = await (await bob.request("/api/me/export")).text();
+  assert.ok(!other.includes("Dave"));
+  assert.equal((await anonymous.request("/api/me/export")).status, 401);
+
+  // Suppression : confirmation obligatoire, puis plus rien, sans toucher aux autres.
+  const count = () =>
+    prisma.application.count({ where: { userId: bob.userId } });
+  const before = await count();
+  assert.equal(await deleteAccount(dave.userId, "mauvais"), false);
+  assert.ok(await exportUserData(dave.userId));
+  assert.equal(await deleteAccount(dave.userId, PASSWORD), true);
+  assert.equal(await exportUserData(dave.userId), null);
+  const where = { userId: dave.userId };
+  assert.equal(await prisma.application.count({ where }), 0);
+  assert.equal(await prisma.cvVersion.count({ where }), 0);
+  assert.equal(
+    await prisma.interview.count({ where: { applicationId: id } }),
+    0,
+  );
+  assert.equal(await count(), before);
+  assert.equal((await dave.request("/api/applications")).status, 401);
+});
+
+const src = path.join(import.meta.dirname, "../src");
+const sources = readdirSync(src, { recursive: true, encoding: "utf8" })
+  .map((file) => file.replaceAll("\\", "/"))
+  .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("generated/"))
+  .map((file) => ({ file, code: readFileSync(path.join(src, file), "utf8") }));
+
+test("les secrets ne sont lus que dans des fichiers réservés au serveur", () => {
+  for (const { file, code } of sources) {
+    assert.ok(!code.includes("NEXT_PUBLIC_"), file);
+    if (!code.includes("process.env")) continue;
+    assert.ok(
+      code.includes('import "server-only"') || file.endsWith("/route.ts"),
+      file,
+    );
+  }
+});
+
+test("aucun secret dans les fichiers envoyés au navigateur", (context) => {
+  const folder = path.join(import.meta.dirname, "../.next/static");
+  if (!existsSync(folder)) return context.skip("lancez d'abord npm run build");
+  const secrets = Object.entries(process.env).filter(
+    ([name, value]) =>
+      /^(AUTH_|DATABASE_URL|DIRECT_URL|CRON_SECRET|RESEND_API|ANTHROPIC_API)/.test(
+        name,
+      ) && (value?.length ?? 0) >= 12,
+  );
+  for (const file of readdirSync(folder, {
+    recursive: true,
+    encoding: "utf8",
+  }).filter((name) => /\.(js|css|json|map)$/.test(name))) {
+    const code = readFileSync(path.join(folder, file), "utf8");
+    for (const [name, value] of secrets) {
+      assert.ok(
+        !code.includes(value!) && !code.includes(name),
+        `${name} ${file}`,
+      );
+    }
+  }
+});
+
+test("chaque page contrôle les identifiants de son adresse", () => {
+  for (const { file, code } of sources) {
+    if (!file.endsWith("/page.tsx")) continue;
+    assert.ok(!/await params\b/.test(code), `${file} : utiliser readIds`);
   }
 });
 

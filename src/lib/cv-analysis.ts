@@ -134,7 +134,7 @@ export async function analyzeCv(
 
 function parseJson(text: string): unknown {
   try {
-    return JSON.parse(text);
+    return JSON.parse(text.replaceAll("\\u0000", "")); // Refusé par PostgreSQL.
   } catch {
     return undefined;
   }

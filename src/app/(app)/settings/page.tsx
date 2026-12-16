@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { mutedText } from "@/components/ui";
 import { getUserSettings } from "@/lib/data/users";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
@@ -31,6 +32,9 @@ export default async function SettingsPage() {
         timeZone={timeZone}
         timeZones={timeZones}
       />
+      <Link href="/my-data" className="self-start text-sm underline">
+        Mes données : exporter ou supprimer mon compte
+      </Link>
     </>
   );
 }

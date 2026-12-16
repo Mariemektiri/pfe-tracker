@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { toDayInput } from "@/lib/dates";
+import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { ApplicationForm } from "../../application-form";
 
@@ -14,7 +15,7 @@ export default async function EditApplicationPage({
   params,
 }: PageProps<"/applications/[id]/edit">) {
   const user = await requireUser();
-  const { id } = await params;
+  const { id } = await readIds(params);
   const application = await getApplication(user.id, id);
   if (!application) notFound();
   const timeZone = await getTimeZone(user.id);

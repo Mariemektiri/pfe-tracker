@@ -40,6 +40,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   providers: [
     Google({
+      // L'application n'appelle aucun service Google : garder ses jetons en base
+      // serait un risque inutile.
+      account: () => ({}),
       profile: (profile) => ({
         id: profile.sub,
         name: profile.name,

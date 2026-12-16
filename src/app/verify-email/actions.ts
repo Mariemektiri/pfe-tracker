@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { signedTokenSchema } from "@/lib/schemas";
 import { verifyEmail } from "@/lib/verify-email";
 
 export type VerifyState = "idle" | "verified" | "invalid";
@@ -11,9 +12,8 @@ export async function verifyEmailAction(
   _state: VerifyState,
   formData: FormData,
 ): Promise<VerifyState> {
-  const token = formData.get("token");
-  if (typeof token !== "string" || token.length > 500) return "invalid";
-  if (!(await verifyEmail(token))) return "invalid";
+  const token = signedTokenSchema.safeParse(formData.get("token"));
+  if (!token.success || !(await verifyEmail(token.data))) return "invalid";
   revalidatePath("/", "layout");
   return "verified";
 }

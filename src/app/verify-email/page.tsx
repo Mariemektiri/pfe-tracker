@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { signedTokenSchema } from "@/lib/schemas";
 import { VerifyForm } from "./verify-form";
 
 export const metadata: Metadata = {
@@ -27,6 +28,6 @@ export default function VerifyEmailPage({
 async function TokenForm({
   searchParams,
 }: Pick<PageProps<"/verify-email">, "searchParams">) {
-  const { token } = await searchParams;
-  return <VerifyForm token={typeof token === "string" ? token : ""} />;
+  const token = signedTokenSchema.safeParse((await searchParams).token);
+  return <VerifyForm token={token.data ?? ""} />;
 }

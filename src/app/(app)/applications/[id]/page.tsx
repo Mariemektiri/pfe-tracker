@@ -8,6 +8,7 @@ import { AWAITING_REPLY, getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { formatDay, formatShortDateTime } from "@/lib/dates";
 import { buildFollowUpEmail } from "@/lib/follow-up-email";
+import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { InterviewItem } from "../../interviews/interview-item";
 import { ApplicationControls } from "./application-controls";
@@ -19,7 +20,7 @@ export default async function ApplicationPage({
   params,
 }: PageProps<"/applications/[id]">) {
   const user = await requireUser();
-  const { id } = await params;
+  const { id } = await readIds(params);
   const application = await getApplication(user.id, id);
   if (!application) notFound();
   const timeZone = await getTimeZone(user.id);

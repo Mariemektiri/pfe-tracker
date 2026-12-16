@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import {
   createCvVersion,
   deleteCvVersion,
   updateCvVersion,
 } from "@/lib/data/cv-versions";
-import { type CvVersionCreate, cvVersionCreateSchema } from "@/lib/schemas";
+import {
+  type CvVersionCreate,
+  cvVersionCreateSchema,
+  idSchema,
+} from "@/lib/schemas";
 import { requireUser } from "@/lib/session";
 import type { ActionResult } from "../applications/actions";
-
-const idSchema = z.string().min(1).max(100);
 
 const INVALID: ActionResult = { ok: false, error: "Données invalides." };
 const NOT_FOUND: ActionResult = { ok: false, error: "Ce CV n'existe plus." };

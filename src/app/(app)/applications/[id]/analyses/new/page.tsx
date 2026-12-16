@@ -7,6 +7,7 @@ import { listCvVersions } from "@/lib/data/cv-versions";
 import { getTimeZone } from "@/lib/data/users";
 import { formatShortDateTime } from "@/lib/dates";
 import { getRemaining } from "@/lib/rate-limit";
+import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { NoInventionNotice } from "../no-invention-notice";
 import { AnalysisForm } from "./analysis-form";
@@ -20,7 +21,7 @@ export default async function NewAnalysisPage({
   params,
 }: PageProps<"/applications/[id]/analyses/new">) {
   const user = await requireUser();
-  const { id } = await params;
+  const { id } = await readIds(params);
   const application = await getApplication(user.id, id);
   if (!application) notFound();
   const [cvs, { remaining, resetAt }, timeZone] = await Promise.all([

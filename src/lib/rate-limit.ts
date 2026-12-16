@@ -17,6 +17,11 @@ const LIMITS = {
   "reset-ip": { max: 20, seconds: HOUR },
   "reset-email": { max: 3, seconds: HOUR },
   "cv-analysis": { max: 5, seconds: 24 * HOUR }, // Par utilisateur
+  // Pour toute l'application : plafonne la facture si quelqu'un crée des comptes
+  // en série.
+  "cv-analysis-total": { max: 200, seconds: 24 * HOUR },
+  "data-export": { max: 10, seconds: HOUR },
+  "delete-account": { max: 10, seconds: 15 * MINUTE },
 } as const;
 
 type LimitName = keyof typeof LIMITS;

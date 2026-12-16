@@ -38,3 +38,10 @@ export async function setInitialTimeZone(userId: string, timeZone: string) {
   });
   return count > 0;
 }
+
+export async function endAllSessions(userId: string) {
+  await prisma.user.updateMany({
+    where: { id: userId },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}

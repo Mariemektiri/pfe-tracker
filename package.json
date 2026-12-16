@@ -12,7 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test:security": "tsx --test tests/security.test.ts",
+    "test:security": "tsx --conditions=react-server --test tests/security.test.ts",
     "test": "tsx --test tests/dates.test.ts tests/cv-analysis.test.ts"
   },
   "dependencies": {

@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import {
   createApplication,
@@ -11,8 +10,7 @@ import {
 import {
   type ApplicationInput,
   applicationCreateSchema,
-  statusSchema,
-} from "@/lib/schemas";
+  statusSchema, idSchema } from "@/lib/schemas";
 import { requireUser } from "@/lib/session";
 
 export type ActionResult =
@@ -21,8 +19,6 @@ export type ActionResult =
 
 // Une Server Action est une adresse publique : les types TypeScript ne protègent
 // pas à l'exécution. Chaque action vérifie la session et revalide ses arguments.
-const idSchema = z.string().min(1).max(100);
-
 const INVALID: ActionResult = { ok: false, error: "Données invalides." };
 const NOT_FOUND: ActionResult = {
   ok: false,

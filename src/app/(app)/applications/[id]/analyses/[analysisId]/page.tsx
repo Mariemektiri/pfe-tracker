@@ -7,6 +7,7 @@ import type { CvAnalysisResult } from "@/lib/cv-analysis-result";
 import { getCvAnalysis } from "@/lib/data/cv-analyses";
 import { getTimeZone } from "@/lib/data/users";
 import { formatShortDateTime } from "@/lib/dates";
+import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { NoInventionNotice } from "../no-invention-notice";
 
@@ -16,7 +17,7 @@ export default async function AnalysisPage({
   params,
 }: PageProps<"/applications/[id]/analyses/[analysisId]">) {
   const user = await requireUser();
-  const { id, analysisId } = await params;
+  const { id, analysisId } = await readIds(params);
   const analysis = await getCvAnalysis(user.id, id, analysisId);
   if (!analysis) notFound();
   const timeZone = await getTimeZone(user.id);

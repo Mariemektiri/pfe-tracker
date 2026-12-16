@@ -187,6 +187,7 @@ stateDiagram-v2
 | `/interviews` | Mes prochains entretiens, puis les entretiens passés | Oui |
 | `/applications/[id]/interviews/new`, `/interviews/[id]/edit` | Ajout et modification d'un entretien | Oui |
 | `/settings` | Préférences : rappel quotidien et fuseau horaire | Oui |
+| `/my-data` | Mes données : export JSON et suppression du compte | Oui |
 | `/verify-email` | Confirmation de l'adresse e-mail | Non |
 | `/forgot-password`, `/reset-password` | Demander un lien, puis choisir un nouveau mot de passe | Non |
 | `/cv` | Liste des versions du CV | Oui |
@@ -210,15 +211,18 @@ Les relances n'ont pas de page dédiée : elles sont signalées sur les cartes, 
 | `PATCH, DELETE /api/interviews/[id]` | Modifier ou supprimer un entretien |
 | `GET, POST /api/cv-versions` | Lister ou créer |
 | `GET, PATCH, DELETE /api/cv-versions/[id]` | Lire, modifier, supprimer |
+| `GET /api/me/export` | Télécharger toutes ses données en JSON |
 | `GET /api/cron/reminders` | Envoie les rappels du jour. Appelée par Vercel, protégée par `CRON_SECRET`. |
 
 - Les pages lisent la base côté serveur. **L'interface écrit avec des Server Actions** : les types sont vérifiés du formulaire jusqu'à la base, et la page se met à jour sans code supplémentaire.
 - Les routes API restent disponibles pour d'autres clients. Elles partagent avec les Server Actions la couche `src/lib/data` et les schémas Zod, donc les mêmes règles.
 - `PATCH` plutôt que `PUT` : changer un statut n'oblige pas à renvoyer toute la candidature.
 - Chaque entrée est validée avec Zod.
-- Les erreurs ont la forme `{ "error": { "code", "message" } }` avec les codes 400 (entrée invalide), 401 (non connecté) et 404 (introuvable).
+- Les erreurs ont la forme `{ "error": { "code", "message" } }` avec les codes 400 (entrée invalide), 401 (non connecté), 404 (introuvable), 413 (trop volumineux) et 429 (trop de demandes).
 
 ## 6. Authentification et sécurité
+
+La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md).
 
 ### Connexion
 
@@ -273,7 +277,7 @@ La session est un **JWT chiffré dans un cookie**. Auth.js ne prend pas en charg
 3. À chaque requête, le proxy déchiffre le cookie, sans lire la base. La page, la route API ou la Server Action compare ensuite la version du cookie à celle de la base : si elles diffèrent, la session est refusée.
 4. La session expire après 7 jours sans activité.
 
-**Révocation** : changer de mot de passe augmente `sessionVersion`, ce qui coupe toutes les sessions de l'utilisateur. En contrepartie, chaque page fait une petite lecture de plus en base. Se déconnecter efface seulement le cookie du navigateur utilisé : les autres appareils restent connectés. Changer `AUTH_SECRET` déconnecte tout le monde.
+**Révocation** : changer de mot de passe ou se déconnecter augmente `sessionVersion`, ce qui coupe toutes les sessions de l'utilisateur, sur tous ses appareils. En contrepartie, chaque page fait une petite lecture de plus en base. Changer `AUTH_SECRET` déconnecte tout le monde.
 
 La déconnexion recharge toute la page : Next.js garde en mémoire les dernières pages visitées, et un brouillon ne doit pas rester visible pour l'utilisateur suivant.
 
@@ -336,7 +340,7 @@ La consigne seule ne garantit rien. Il y a donc quatre protections :
 
 - **Les documents sont des données** : le CV et l'offre sont envoyés comme deux documents séparés, et le prompt demande d'ignorer les instructions qu'ils contiennent.
 - **Le format de la réponse est imposé** par un schéma Zod, puis vérifié de nouveau à la réception.
-- **Limite** : 5 analyses par utilisateur et par période de 24 heures (`src/lib/rate-limit.ts`). Une panne technique rend l'essai. Supprimer une candidature ne remet pas le compteur à zéro.
+- **Limite** : 5 analyses par utilisateur et 200 pour toute l'application, par période de 24 heures (`src/lib/rate-limit.ts`). Une panne technique rend l'essai. Supprimer une candidature ne remet pas le compteur à zéro.
 - **Données personnelles** : l'interface indique que les textes sont envoyés à Anthropic. Ni le nom du compte ni son adresse e-mail ne sont envoyés, et les journaux ne contiennent ni CV ni offre.
 - **Modèle** : `claude-haiku-5-5`, choisi pour son faible coût. Il se change avec la constante `MODEL`. Un filtre de sécurité peut refuser une offre, par exemple en cybersécurité : l'utilisateur voit alors un message. Le modèle utilisé est enregistré avec chaque analyse.
 - **Durée** : la page autorise 180 secondes (`maxDuration`), et l'appel s'arrête à 170 pour pouvoir afficher un message.

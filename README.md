@@ -2,7 +2,7 @@
 
 Application web pour gérer sa recherche de stage de fin d'études : candidatures, relances, entretiens et adaptation du CV.
 
-La conception et les choix techniques sont dans [docs/DESIGN.md](docs/DESIGN.md).
+La conception et les choix techniques sont dans [docs/DESIGN.md](docs/DESIGN.md), les mesures de sécurité dans [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Démarrer
 
