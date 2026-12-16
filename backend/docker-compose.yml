@@ -1,0 +1,22 @@
+# Local development only. Start with: docker compose up -d
+name: pfe-tracker # Otherwise Docker uses the folder name, "backend", which another project may use too.
+
+services:
+  postgres:
+    image: postgres:18 # Same major version as Neon in production.
+    environment:
+      POSTGRES_DB: pfe_tracker
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5433:5432" # 5433: 5432 is often taken by another PostgreSQL.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pfe_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:

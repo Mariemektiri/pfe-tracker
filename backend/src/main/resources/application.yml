@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: pfe-tracker-api
+  datasource:
+    # The default values are those of docker-compose.yml.
+    url: ${DATABASE_JDBC_URL:jdbc:postgresql://localhost:5433/pfe_tracker}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    # Never "true" here: Flyway would silently accept any non-empty database.
+    baseline-on-migrate: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Checks the tables, never changes them. Only Flyway does.
+      ddl-auto: validate
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties:
+      hibernate:
+        # Prisma created case-sensitive names such as "StatusChange"."applicationId".
+        globally_quoted_identifiers: true
+        # "timestamp" columns without time zone hold UTC, whatever the server's zone.
+        jdbc.time_zone: UTC
+        type.preferred_instant_jdbc_type: TIMESTAMP
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      # Absent fields stay null, so that a PATCH can tell them from fields set to null.
+      use-null-for-missing-reference-values: true
+
+server:
+  port: ${PORT:8090}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    db:
+      # A host that polls the health check would keep the Neon database awake.
+      enabled: false
