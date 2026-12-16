@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
 import { getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { readIds } from "@/lib/page-params";
@@ -19,14 +20,11 @@ export default async function NewInterviewPage({
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Nouvel entretien
-        </h1>
-        <p className="wrap-anywhere">
-          {application.company}, {application.position}
-        </p>
-      </div>
+      <PageHeader
+        title="Nouvel entretien"
+        description={`${application.company}, ${application.position}`}
+        back={{ href: `/applications/${id}`, label: "Retour à la candidature" }}
+      />
       <InterviewForm applicationId={id} timeZone={timeZone} />
     </>
   );

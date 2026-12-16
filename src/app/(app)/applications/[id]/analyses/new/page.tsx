@@ -1,6 +1,9 @@
+import { FileText } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { mutedText, primaryButton } from "@/components/ui";
 import { getApplication } from "@/lib/data/applications";
 import { listCvVersions } from "@/lib/data/cv-versions";
@@ -34,22 +37,24 @@ export default async function NewAnalysisPage({
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Analyser mon CV
-        </h1>
-        <p className="wrap-anywhere">
-          {application.company}, {application.position}
-        </p>
-      </div>
+      <PageHeader
+        title="Analyser mon CV"
+        description={`${application.company}, ${application.position}`}
+        back={{ href: `/applications/${id}`, label: "Retour à la candidature" }}
+      />
       <NoInventionNotice />
       {cvs.length === 0 ? (
-        <div className="flex flex-col items-start gap-4">
-          <p>Enregistrez d&apos;abord le texte de votre CV.</p>
-          <Link href="/cv/new" className={primaryButton}>
-            Ajouter un CV
-          </Link>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="Aucun CV enregistré"
+          action={
+            <Link href="/cv/new" className={primaryButton}>
+              Ajouter un CV
+            </Link>
+          }
+        >
+          Enregistrez d&apos;abord le texte de votre CV.
+        </EmptyState>
       ) : (
         <>
           <p className={mutedText}>
@@ -74,7 +79,7 @@ export default async function NewAnalysisPage({
 function DemoNotice() {
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Analyser mon CV</h1>
+      <PageHeader title="Analyser mon CV" />
       <p className="max-w-2xl">
         L&apos;analyse IA est désactivée dans la démonstration, car chaque
         analyse est payante. Pour voir un exemple de résultat, ouvrez la

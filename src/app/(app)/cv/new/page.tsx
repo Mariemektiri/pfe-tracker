@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { requireUser } from "@/lib/session";
 import { CvForm } from "../cv-form";
 
@@ -8,7 +9,10 @@ export default async function NewCvPage() {
   await requireUser();
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Nouveau CV</h1>
+      <PageHeader
+        title="Nouveau CV"
+        back={{ href: "/cv", label: "Tous mes CV" }}
+      />
       <CvForm />
     </>
   );

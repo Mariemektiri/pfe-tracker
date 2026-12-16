@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { Field } from "@/components/form-field";
 import {
+  card,
   errorText,
   mutedText,
   primaryButton,
@@ -52,7 +53,7 @@ export function AnalysisForm({
     <form
       noValidate
       onSubmit={handleSubmit(analyze)}
-      className="flex max-w-2xl flex-col gap-5"
+      className={`flex w-full max-w-3xl flex-col gap-6 p-5 sm:p-8 ${card}`}
     >
       <Field label="CV à analyser" error={errors.cvVersionId?.message}>
         {(props) => (

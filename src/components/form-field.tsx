@@ -21,7 +21,7 @@ export function Field({
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-full flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>

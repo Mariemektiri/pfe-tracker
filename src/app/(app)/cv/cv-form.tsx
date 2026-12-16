@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { Field } from "@/components/form-field";
-import { errorText, primaryButton, secondaryButton } from "@/components/ui";
+import {
+  card,
+  dangerButton,
+  errorText,
+  primaryButton,
+  secondaryButton,
+} from "@/components/ui";
 import { type CvVersionCreate, cvVersionCreateSchema } from "@/lib/schemas";
 import { runAction } from "../applications/run-action";
 import { createCvAction, deleteCvAction, updateCvAction } from "./actions";
@@ -50,7 +56,7 @@ export function CvForm({
     <form
       noValidate
       onSubmit={handleSubmit(save)}
-      className="flex max-w-2xl flex-col gap-5"
+      className={`flex w-full max-w-3xl flex-col gap-6 p-5 sm:p-8 ${card}`}
     >
       <Field
         label="Nom (obligatoire)"
@@ -79,7 +85,7 @@ export function CvForm({
           Annuler
         </Link>
         {cv && (
-          <button type="button" onClick={remove} className={secondaryButton}>
+          <button type="button" onClick={remove} className={dangerButton}>
             Supprimer
           </button>
         )}

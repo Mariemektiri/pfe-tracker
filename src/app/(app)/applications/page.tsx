@@ -1,7 +1,10 @@
+import { Plus, SearchX, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { errorText, mutedText, primaryButton } from "@/components/ui";
+import { card, mutedText, primaryButton } from "@/components/ui";
 import { listApplications } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { dayIn, formatDay } from "@/lib/dates";
@@ -26,12 +29,15 @@ export default async function ApplicationsPage({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Candidatures</h1>
-        <Link href="/applications/new" className={primaryButton}>
-          Nouvelle candidature
-        </Link>
-      </div>
+      <PageHeader
+        title="Candidatures"
+        actions={
+          <Link href="/applications/new" className={primaryButton}>
+            <Plus aria-hidden className="size-4" />
+            Nouvelle candidature
+          </Link>
+        }
+      />
       <ListFilters>
         {applications.length === 0 ? (
           <EmptyList isFiltered={isFiltered} />
@@ -41,60 +47,80 @@ export default async function ApplicationsPage({
               {applications.length} candidature
               {applications.length > 1 && "s"}
             </p>
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-300 dark:border-zinc-700">
-                <tr>
-                  <th className="py-2 pr-4 font-medium">Entreprise et poste</th>
-                  <th className="py-2 pr-4 font-medium">Statut</th>
-                  <th className="hidden py-2 pr-4 font-medium sm:table-cell">
-                    Candidature
-                  </th>
-                  <th className="hidden py-2 pr-4 font-medium sm:table-cell">
-                    Relance
-                  </th>
-                  <th className="hidden py-2 font-medium md:table-cell">
-                    Ajout
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {applications.map((application) => (
-                  <tr
-                    key={application.id}
-                    className="border-b border-zinc-200 align-top dark:border-zinc-800"
-                  >
-                    <td className="py-3 pr-4 wrap-anywhere">
-                      <Link
-                        href={`/applications/${application.id}`}
-                        className="font-semibold hover:underline"
-                      >
-                        {application.company}
-                      </Link>
-                      <span className="block">{application.position}</span>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <StatusBadge status={application.status} />
-                    </td>
-                    <td className="hidden py-3 pr-4 whitespace-nowrap sm:table-cell">
-                      {application.appliedAt
-                        ? formatDay(application.appliedAt)
-                        : "–"}
-                    </td>
-                    <td className="hidden py-3 pr-4 whitespace-nowrap sm:table-cell">
-                      {application.followUpAt
-                        ? formatDay(application.followUpAt)
-                        : "–"}
-                      {application.followUpDue && (
-                        <span className={`block ${errorText}`}>À faire</span>
-                      )}
-                    </td>
-                    <td className="hidden py-3 whitespace-nowrap md:table-cell">
-                      {formatDay(dayIn(timeZone, application.createdAt))}
-                    </td>
+            <div className={`overflow-hidden ${card}`}>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line bg-canvas text-muted">
+                  <tr>
+                    <th className="px-4 py-3 font-medium sm:px-5">
+                      Entreprise et poste
+                    </th>
+                    <th className="px-4 py-3 font-medium sm:px-5">Statut</th>
+                    <th className="hidden px-4 py-3 font-medium sm:table-cell">
+                      Candidature
+                    </th>
+                    <th className="hidden px-4 py-3 font-medium sm:table-cell">
+                      Relance
+                    </th>
+                    <th className="hidden px-4 py-3 font-medium md:table-cell">
+                      Ajout
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {applications.map((application) => (
+                    <tr
+                      key={application.id}
+                      className="relative border-b border-line last:border-0 hover:bg-canvas"
+                    >
+                      <td className="px-4 py-3.5 wrap-anywhere sm:px-5">
+                        <Link
+                          href={`/applications/${application.id}`}
+                          className="text-base font-semibold after:absolute after:inset-0"
+                        >
+                          {application.company}
+                        </Link>
+                        <span className="block text-muted">
+                          {application.position}
+                        </span>
+                        {/* Sur téléphone, la colonne « Relance » est masquée. */}
+                        {application.followUpDue && (
+                          <span className="marker font-medium sm:hidden">
+                            À relancer
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge status={application.status} />
+                      </td>
+                      <td className="hidden px-4 py-3.5 whitespace-nowrap sm:table-cell">
+                        {application.appliedAt
+                          ? formatDay(application.appliedAt)
+                          : "–"}
+                      </td>
+                      <td className="hidden px-4 py-3.5 whitespace-nowrap sm:table-cell">
+                        {application.followUpAt ? (
+                          <span
+                            className={
+                              application.followUpDue
+                                ? "marker font-medium"
+                                : ""
+                            }
+                          >
+                            {formatDay(application.followUpAt)}
+                            {application.followUpDue && ", à faire"}
+                          </span>
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                      <td className="hidden px-4 py-3.5 whitespace-nowrap md:table-cell">
+                        {formatDay(dayIn(timeZone, application.createdAt))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </ListFilters>
@@ -104,20 +130,16 @@ export default async function ApplicationsPage({
 
 function EmptyList({ isFiltered }: { isFiltered: boolean }) {
   return (
-    <div
-      role="status"
-      className="flex flex-col gap-2 rounded-md border border-dashed border-zinc-300 p-8 dark:border-zinc-700"
-    >
-      <h2 className="font-medium">
-        {isFiltered
-          ? "Aucun résultat pour ces filtres"
-          : "Aucune candidature pour le moment"}
-      </h2>
-      <p className={mutedText}>
-        {isFiltered
-          ? "Modifiez la recherche ou effacez les filtres."
-          : "Ajoutez une première offre : l'entreprise et le poste suffisent."}
-      </p>
+    <div role="status">
+      {isFiltered ? (
+        <EmptyState icon={SearchX} title="Aucun résultat pour ces filtres">
+          Modifiez la recherche ou effacez les filtres.
+        </EmptyState>
+      ) : (
+        <EmptyState icon={Send} title="Aucune candidature pour le moment">
+          Ajoutez une première offre : l&apos;entreprise et le poste suffisent.
+        </EmptyState>
+      )}
     </div>
   );
 }

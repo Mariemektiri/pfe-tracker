@@ -30,7 +30,7 @@ export function DeleteInterviewButton({
         onClick={remove}
         disabled={pending}
         aria-label={label}
-        className="underline disabled:opacity-60"
+        className="font-medium text-muted underline decoration-line-strong underline-offset-4 hover:text-danger disabled:opacity-60"
       >
         Supprimer
       </button>

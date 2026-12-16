@@ -1,12 +1,16 @@
+import { ArrowRight, ExternalLink, Plus, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { StatusBadge } from "@/components/status-badge";
-import { mutedText, secondaryButton } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Section } from "@/components/section";
+import { StatusDot } from "@/components/status-badge";
+import { mutedText, secondaryButton, textLink } from "@/components/ui";
+import { statusInfo } from "@/lib/application-status";
 import { AWAITING_REPLY, getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
-import { formatDay, formatShortDateTime } from "@/lib/dates";
+import { dayIn, formatDay, formatShortDateTime } from "@/lib/dates";
 import { buildFollowUpEmail } from "@/lib/follow-up-email";
 import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
@@ -34,45 +38,109 @@ export default async function ApplicationPage({
     senderName: user.name,
   });
 
+  const isAwaiting = AWAITING_REPLY.includes(application.status);
+  const isFollowUpDue =
+    isAwaiting && followUpAt !== null && followUpAt <= dayIn(timeZone);
+
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
-            {application.company}
-          </h1>
-          <p className="wrap-anywhere">{application.position}</p>
-        </div>
-        <ApplicationControls id={application.id} status={application.status} />
-      </div>
+      <PageHeader
+        title={application.company}
+        description={application.position}
+        back={{ href: "/applications", label: "Toutes les candidatures" }}
+        actions={
+          <ApplicationControls
+            id={application.id}
+            status={application.status}
+          />
+        }
+      />
 
-      <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <Detail label="Date de candidature">
-          {appliedAt && formatDay(appliedAt)}
-        </Detail>
-        <Detail label="Prochaine relance">
-          {followUpAt && formatDay(followUpAt)}
-        </Detail>
-        <Detail label="Contact">{contact}</Detail>
-        <Detail label="Offre">
-          {offerUrl && (
-            <a
-              href={offerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-            >
-              Ouvrir le lien
-            </a>
-          )}
-        </Detail>
-      </dl>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <aside className="flex flex-col gap-5 lg:order-last">
+          <Section title="Informations">
+            <dl className="flex flex-col gap-4 text-sm">
+              <Detail label="Date de candidature">
+                {appliedAt && formatDay(appliedAt)}
+              </Detail>
+              <Detail label="Prochaine relance">
+                {followUpAt &&
+                  (isFollowUpDue ? (
+                    <a href="#relance" className="marker">
+                      {formatDay(followUpAt)}, à faire
+                    </a>
+                  ) : (
+                    formatDay(followUpAt)
+                  ))}
+              </Detail>
+              <Detail label="Contact">{contact}</Detail>
+              <Detail label="Offre">
+                {offerUrl && (
+                  <a
+                    href={offerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center gap-1.5 ${textLink}`}
+                  >
+                    Ouvrir le lien
+                    <ExternalLink aria-hidden className="size-3.5" />
+                  </a>
+                )}
+              </Detail>
+            </dl>
+          </Section>
+          <Section title="Historique">
+            <ol className="flex flex-col text-sm">
+              {application.statusChanges.map(({ id, from, to, changedAt }) => (
+                <li
+                  key={id}
+                  className="group relative flex gap-3 pb-5 last:pb-0"
+                >
+                  <span
+                    aria-hidden
+                    className="absolute top-4 bottom-0 left-[0.28rem] w-px bg-line group-last:hidden"
+                  />
+                  <span className="mt-1.5">
+                    <StatusDot status={to} />
+                  </span>
+                  <div>
+                    <p className="font-semibold">
+                      {statusInfo(to).label}
+                      {from && (
+                        <span className="font-normal text-muted">
+                          {" "}
+                          après « {statusInfo(from).label} »
+                        </span>
+                      )}
+                    </p>
+                    <p className={mutedText}>
+                      {!from && "Ajout, "}
+                      <time dateTime={changedAt.toISOString()}>
+                        {formatShortDateTime(changedAt, timeZone)}
+                      </time>
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        </aside>
 
-      <div className="grid gap-8 lg:grid-cols-[2fr_1fr]">
-        <div className="flex flex-col gap-8">
-          <Section title="Entretiens">
-            {application.interviews.length > 0 && (
-              <ul className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-5">
+          <Section
+            title="Entretiens"
+            action={
+              <Link
+                href={`/applications/${id}/interviews/new`}
+                className={secondaryButton}
+              >
+                <Plus aria-hidden className="size-4" />
+                Ajouter un entretien
+              </Link>
+            }
+          >
+            {application.interviews.length > 0 ? (
+              <ul className="flex flex-col divide-y divide-line">
                 {application.interviews.map((interview) => (
                   <InterviewItem
                     key={interview.id}
@@ -81,25 +149,47 @@ export default async function ApplicationPage({
                   />
                 ))}
               </ul>
+            ) : (
+              <p className={mutedText}>Aucun entretien pour le moment.</p>
             )}
-            <Link
-              href={`/applications/${id}/interviews/new`}
-              className={`self-start ${secondaryButton}`}
-            >
-              Ajouter un entretien
-            </Link>
           </Section>
-          <Section title="Analyse IA du CV">
+          {isAwaiting && (
+            <Section title="E-mail de relance" id="relance">
+              <FollowUpEmail
+                // Repart du modèle si une information qu'il contient a changé.
+                key={followUpEmail.subject + followUpEmail.body}
+                id={id}
+                template={followUpEmail}
+              />
+            </Section>
+          )}
+          <Section
+            title="Analyse IA du CV"
+            action={
+              <Link
+                href={`/applications/${id}/analyses/new`}
+                className={secondaryButton}
+              >
+                <Sparkles aria-hidden className="size-4" />
+                Analyser mon CV
+              </Link>
+            }
+          >
             {application.cvAnalyses.length > 0 ? (
-              <ul className="flex flex-col gap-2 text-sm">
+              <ul className="flex flex-col divide-y divide-line text-sm">
                 {application.cvAnalyses.map((analysis) => (
                   <li key={analysis.id}>
                     <Link
                       href={`/applications/${id}/analyses/${analysis.id}`}
-                      className="underline wrap-anywhere"
+                      className="-mx-3 flex items-center gap-3 rounded-lg px-3 py-3 font-medium hover:bg-sunken"
                     >
-                      {analysis.cvName},{" "}
-                      {formatShortDateTime(analysis.createdAt, timeZone)}
+                      <span className="min-w-0 flex-1 wrap-anywhere">
+                        {analysis.cvName},{" "}
+                        <span className="font-normal text-muted">
+                          {formatShortDateTime(analysis.createdAt, timeZone)}
+                        </span>
+                      </span>
+                      <ArrowRight aria-hidden className="size-4 text-muted" />
                     </Link>
                   </li>
                 ))}
@@ -110,23 +200,7 @@ export default async function ApplicationPage({
                 questions d&apos;entretien.
               </p>
             )}
-            <Link
-              href={`/applications/${id}/analyses/new`}
-              className={`self-start ${secondaryButton}`}
-            >
-              Analyser mon CV
-            </Link>
           </Section>
-          {AWAITING_REPLY.includes(application.status) && (
-            <Section title="E-mail de relance">
-              <FollowUpEmail
-                // Repart du modèle si une information qu'il contient a changé.
-                key={followUpEmail.subject + followUpEmail.body}
-                id={id}
-                template={followUpEmail}
-              />
-            </Section>
-          )}
           <Section title="Notes">
             <LongText text={application.notes} empty="Aucune note." />
           </Section>
@@ -137,58 +211,23 @@ export default async function ApplicationPage({
             />
           </Section>
         </div>
-        <div className="flex flex-col gap-8">
-          <Section title="Historique">
-            <ol className="flex flex-col gap-3 text-sm">
-              {application.statusChanges.map(({ id, from, to, changedAt }) => (
-                <li key={id}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {from && (
-                      <>
-                        <StatusBadge status={from} />
-                        <span aria-hidden>→</span>
-                        <span className="sr-only">vers</span>
-                      </>
-                    )}
-                    <StatusBadge status={to} />
-                  </div>
-                  <p className={mutedText}>
-                    {!from && "Ajout, "}
-                    <time dateTime={changedAt.toISOString()}>
-                      {formatShortDateTime(changedAt, timeZone)}
-                    </time>
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </Section>
-        </div>
       </div>
     </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="font-semibold">{title}</h2>
-      {children}
-    </section>
   );
 }
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-zinc-600 dark:text-zinc-400">{label}</dt>
-      <dd className="wrap-anywhere">{children || "–"}</dd>
+      <dt className="text-muted">{label}</dt>
+      <dd className="font-medium wrap-anywhere">{children || "–"}</dd>
     </div>
   );
 }
 
 function LongText({ text, empty }: { text: string | null; empty: string }) {
   return text ? (
-    <p className="max-w-prose text-sm whitespace-pre-wrap wrap-anywhere">
+    <p className="max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere">
       {text}
     </p>
   ) : (

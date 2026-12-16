@@ -47,9 +47,12 @@ export function ListFilters({ children }: { children: ReactNode }) {
     const nextQuery = next.toString();
     startTransition(() => {
       setQuery(nextQuery);
-      router.replace(nextQuery ? `/applications?${nextQuery}` : "/applications", {
-        scroll: false,
-      });
+      router.replace(
+        nextQuery ? `/applications?${nextQuery}` : "/applications",
+        {
+          scroll: false,
+        },
+      );
     });
   }
 
@@ -79,7 +82,7 @@ export function ListFilters({ children }: { children: ReactNode }) {
         }}
         className="flex flex-wrap items-end gap-3"
       >
-        <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm">
+        <label className="flex w-full flex-col sm:w-auto sm:min-w-56 sm:flex-1 gap-1.5 text-sm font-medium">
           Recherche
           <input
             ref={searchRef}
@@ -94,7 +97,7 @@ export function ListFilters({ children }: { children: ReactNode }) {
             className={field}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex grow flex-col sm:grow-0 gap-1.5 text-sm font-medium">
           Statut
           <select
             value={params.get("status") ?? ""}
@@ -109,7 +112,7 @@ export function ListFilters({ children }: { children: ReactNode }) {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex grow flex-col sm:grow-0 gap-1.5 text-sm font-medium">
           Tri
           <select
             value={params.get("sort") ?? "updatedAt_desc"}

@@ -1,10 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
+import { errorText, field, primaryButton } from "@/components/ui";
 import { login, register } from "./actions";
-
-const inputClass =
-  "rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700";
 
 export function AuthForm({
   mode,
@@ -23,28 +21,28 @@ export function AuthForm({
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
       {isRegister && (
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
           Nom
           <input
             name="name"
             required
             maxLength={100}
             autoComplete="name"
-            className={inputClass}
+            className={field}
           />
         </label>
       )}
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
         E-mail
         <input
           name="email"
           type="email"
           required
           autoComplete="email"
-          className={inputClass}
+          className={field}
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
         Mot de passe{isRegister && " (12 caractères minimum)"}
         <input
           name="password"
@@ -52,18 +50,15 @@ export function AuthForm({
           required
           minLength={isRegister ? 12 : undefined}
           autoComplete={isRegister ? "new-password" : "current-password"}
-          className={inputClass}
+          className={field}
         />
       </label>
       {state && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className={errorText}>
           {state.error}
         </p>
       )}
-      <button
-        disabled={pending}
-        className="rounded-md bg-foreground px-4 py-2 font-medium text-background disabled:opacity-60"
-      >
+      <button disabled={pending} className={primaryButton}>
         {isRegister ? "Créer mon compte" : "Se connecter"}
       </button>
     </form>

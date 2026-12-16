@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
 import { getCvVersion } from "@/lib/data/cv-versions";
 import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
@@ -16,7 +17,11 @@ export default async function EditCvPage({ params }: PageProps<"/cv/[id]">) {
   const { name, content, updatedAt } = cv;
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Modifier le CV</h1>
+      <PageHeader
+        title="Modifier le CV"
+        description={name}
+        back={{ href: "/cv", label: "Tous mes CV" }}
+      />
       <CvForm
         key={updatedAt.toISOString()}
         cv={{ id, values: { name, content } }}

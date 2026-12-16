@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { secondaryButton } from "@/components/ui";
+import { AuthShell } from "@/components/auth-shell";
+import { errorText, secondaryButton, textLink } from "@/components/ui";
 import { isGoogleConfigured } from "@/lib/google";
 import { loginParamsSchema } from "@/lib/schemas";
 import { getSessionUser } from "@/lib/session";
@@ -23,11 +24,11 @@ function errorMessage(code: string) {
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
+    <AuthShell>
       <Suspense fallback={<p>Chargement…</p>}>
         <LoginPanel searchParams={searchParams} />
       </Suspense>
-    </main>
+    </AuthShell>
   );
 }
 
@@ -44,11 +45,11 @@ async function LoginPanel({
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">
+      <h1 className="text-2xl font-bold">
         {mode === "register" ? "Créer un compte" : "Connexion"}
       </h1>
       {error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className={errorText}>
           {errorMessage(error)}
         </p>
       )}
@@ -59,10 +60,16 @@ async function LoginPanel({
       )}
       <AuthForm key={mode} mode={mode} callbackUrl={callbackUrl} />
       {mode === "login" && (
-        <Link href="/forgot-password" className="text-sm underline">
+        <Link
+          href="/forgot-password"
+          className={`self-start text-sm ${textLink}`}
+        >
           Mot de passe oublié ?
         </Link>
       )}
+      <p className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+        ou
+      </p>
       {isGoogleConfigured() && (
         <form action={loginWithGoogle}>
           <input type="hidden" name="callbackUrl" value={callbackUrl} />
@@ -73,7 +80,7 @@ async function LoginPanel({
       )}
       <DemoButton />
       <Link
-        className="text-sm underline"
+        className={`self-start text-sm ${textLink}`}
         href={{
           pathname: "/login",
           query: {

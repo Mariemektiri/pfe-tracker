@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Check, Copy } from "lucide-react";
 import { Field } from "@/components/form-field";
 import {
   errorText,
@@ -50,7 +51,7 @@ export function FollowUpEmail({
   }
 
   return (
-    <div className="flex max-w-prose flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <p className={mutedText}>
         Relisez et adaptez le message, puis collez-le dans votre messagerie.
       </p>
@@ -78,6 +79,7 @@ export function FollowUpEmail({
           onClick={() => copy(body, "Message copié.")}
           className={primaryButton}
         >
+          <Copy aria-hidden className="size-4" />
           Copier le message
         </button>
         <button
@@ -91,10 +93,14 @@ export function FollowUpEmail({
           disabled={pending}
           className={secondaryButton}
         >
+          <Check aria-hidden className="size-4" />
           J&apos;ai envoyé la relance
         </button>
       </div>
-      <p role="status" className="text-sm empty:hidden">
+      <p
+        role="status"
+        className="text-sm font-medium text-success empty:hidden"
+      >
         {message}
       </p>
       {error && (

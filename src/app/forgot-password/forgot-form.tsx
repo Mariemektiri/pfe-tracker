@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { errorText, primaryButton } from "@/components/ui";
+import { errorText, field, primaryButton } from "@/components/ui";
 import { requestPasswordReset } from "./actions";
 
 export function ForgotForm() {
@@ -25,14 +25,14 @@ export function ForgotForm() {
         Entrez votre adresse : vous recevrez un lien pour choisir un nouveau mot
         de passe.
       </p>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
         E-mail
         <input
           name="email"
           type="email"
           required
           autoComplete="email"
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className={field}
         />
       </label>
       {state && (

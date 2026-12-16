@@ -39,7 +39,7 @@ export function TimeZoneForm({
       className="flex max-w-md flex-col items-start gap-4"
     >
       <Field
-        label="Fuseau horaire"
+        label="Votre fuseau"
         hint="Utilisé pour l'heure de vos entretiens et pour le rappel envoyé vers 7 h. Si vous le changez, l'heure affichée de vos entretiens s'adapte : le moment réel reste le même."
       >
         {(props) => (
@@ -59,7 +59,10 @@ export function TimeZoneForm({
       <button disabled={pending} className={primaryButton}>
         {pending ? "Enregistrement…" : "Enregistrer"}
       </button>
-      <p role="status" className="text-sm empty:hidden">
+      <p
+        role="status"
+        className="text-sm font-medium text-success empty:hidden"
+      >
         {message}
       </p>
       {error && (

@@ -10,6 +10,7 @@ Ce document décrit la première version. Les points marqués **À confirmer** s
 |---|---|---|
 | Application | Next.js 16 (App Router), TypeScript | Pages et API dans un seul projet, donc un seul déploiement. Les pages lisent la base côté serveur, sans appel HTTP intermédiaire. |
 | Style | Tailwind CSS 4 | Pas de feuilles de style à maintenir séparément. |
+| Icônes | `lucide-react` | Un seul style de dessin, et seules les icônes utilisées sont envoyées au navigateur. |
 | Base | PostgreSQL, hébergé sur Neon | Les données sont relationnelles : un utilisateur a des candidatures, une candidature a des entretiens. |
 | ORM | Prisma 7.10.1, version figée | Types TypeScript générés depuis le schéma et migrations versionnées. `prisma@latest` pointe vers une release candidate de la version 8, que nous évitons. |
 | Connexion à la base | `@prisma/adapter-pg` | Prisma 7 demande un adaptateur. Celui-ci fonctionne avec Neon et avec un PostgreSQL local. |
@@ -180,7 +181,7 @@ stateDiagram-v2
 |---|---|---|
 | `/` | Présentation et accès à la démonstration | Non |
 | `/login` | Connexion et création de compte (`?mode=register`) | Non |
-| `/dashboard` | Statistiques et tableau Kanban. Une relance à faire est signalée en rouge sur sa carte. | Oui |
+| `/dashboard` | « À faire » (relances dues et prochains entretiens), statistiques et tableau Kanban. Une relance due est surlignée en jaune. | Oui |
 | `/applications` | Liste avec recherche, filtre par statut et tri par date | Oui |
 | `/applications/new` | Nouvelle candidature | Oui |
 | `/applications/[id]` | Détail, notes, historique, entretiens, analyses IA du CV | Oui |
@@ -199,6 +200,19 @@ stateDiagram-v2
 **Chargement** : Next.js 16 active ici les *Cache Components*. La structure de la page s'affiche aussitôt et les données personnelles arrivent ensuite. Tout composant qui lit la session ou la base doit donc être placé dans un `<Suspense>`, sinon la construction échoue. Les données d'un utilisateur ne sont pas mises en cache côté serveur dans la v1.
 
 Les relances n'ont pas de page dédiée : elles sont signalées sur les cartes, dans la liste et par l'e-mail quotidien. La fiche d'une candidature au statut « Postulé » ou « Relancé » propose un e-mail de relance prérempli, à copier. L'application n'écrit jamais elle-même à une entreprise.
+
+### Interface
+
+Les couleurs sont définies une seule fois, dans `src/app/globals.css`, en version claire et sombre. L'application suit le réglage de l'appareil.
+
+| Règle | Raison |
+|---|---|
+| Le surligneur jaune est réservé aux relances à faire | S'il servait ailleurs, il ne signalerait plus rien. |
+| Le rouge est réservé aux erreurs et aux suppressions | Un refus n'est pas une erreur : ce statut est gris. Cela évite aussi la paire rouge et vert, difficile à distinguer pour une personne daltonienne. |
+| Une couleur de statut est toujours accompagnée de son nom | L'information ne dépend jamais de la couleur seule. |
+| Menu en haut sur ordinateur, en bas sur téléphone | Le Kanban garde toute la largeur, et le menu reste sous le pouce. |
+
+Les boutons, champs et cartes partagent les styles de `src/components/ui.ts`.
 
 ## 5. Routes API
 

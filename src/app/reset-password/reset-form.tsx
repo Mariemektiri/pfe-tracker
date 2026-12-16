@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { errorText, primaryButton } from "@/components/ui";
+import { errorText, field, primaryButton } from "@/components/ui";
 import { resetPasswordAction } from "./actions";
 
 export function ResetForm({ token }: { token: string }) {
@@ -26,7 +26,7 @@ export function ResetForm({ token }: { token: string }) {
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="token" value={token} />
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
         Nouveau mot de passe (12 caractères minimum)
         <input
           name="password"
@@ -34,7 +34,7 @@ export function ResetForm({ token }: { token: string }) {
           required
           minLength={12}
           autoComplete="new-password"
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className={field}
         />
       </label>
       <p className="text-sm">Tous vos appareils seront déconnectés.</p>

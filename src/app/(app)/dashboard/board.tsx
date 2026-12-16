@@ -14,6 +14,7 @@ import {
 } from "@dnd-kit/core";
 import Link from "next/link";
 import { startTransition, useOptimistic, useState } from "react";
+import { StatusDot } from "@/components/status-badge";
 import { StatusSelect } from "@/components/status-select";
 import { errorText, mutedText } from "@/components/ui";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
@@ -25,7 +26,11 @@ import { runAction } from "../applications/run-action";
 
 type Move = { id: string; status: ApplicationStatus };
 
-export function Board({ applications }: { applications: ApplicationSummary[] }) {
+export function Board({
+  applications,
+}: {
+  applications: ApplicationSummary[];
+}) {
   // La carte bouge tout de suite. Si l'enregistrement échoue, React revient
   // automatiquement à la liste du serveur.
   const [items, applyMove] = useOptimistic(
@@ -33,7 +38,10 @@ export function Board({ applications }: { applications: ApplicationSummary[] }) 
     (current, { id, status }: Move) => {
       const moved = current.find((item) => item.id === id);
       if (!moved) return current;
-      return [{ ...moved, status }, ...current.filter((item) => item !== moved)];
+      return [
+        { ...moved, status },
+        ...current.filter((item) => item !== moved),
+      ];
     },
   );
   const [error, setError] = useState<string | null>(null);
@@ -64,11 +72,19 @@ export function Board({ applications }: { applications: ApplicationSummary[] }) 
   }
 
   return (
-    <section aria-label="Tableau Kanban" className="flex flex-col gap-3">
-      <p className={mutedText}>
-        Glissez une carte vers une autre colonne, ou changez son statut dans le
-        menu de la carte.
-      </p>
+    <section
+      aria-labelledby="kanban-title"
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 id="kanban-title" className="text-lg font-semibold">
+          Suivi des candidatures
+        </h2>
+        <p className={mutedText}>
+          Glissez une carte d&apos;une colonne à l&apos;autre, ou utilisez son
+          menu.
+        </p>
+      </div>
       {error && (
         <p role="alert" className={errorText}>
           {error}
@@ -93,7 +109,7 @@ export function Board({ applications }: { applications: ApplicationSummary[] }) 
           },
         }}
       >
-        <div className="grid auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-4">
+        <div className="-mx-4 grid auto-cols-[15rem] grid-flow-col gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:auto-cols-[minmax(11.75rem,1fr)]">
           {STATUSES.map(({ value }) => (
             <Column
               key={value}
@@ -106,7 +122,7 @@ export function Board({ applications }: { applications: ApplicationSummary[] }) 
         </div>
         <DragOverlay dropAnimation={null}>
           {dragged && (
-            <div className="cursor-grabbing rounded-md border border-zinc-300 bg-background p-3 shadow-lg dark:border-zinc-700">
+            <div className="rotate-2 cursor-grabbing rounded-lg border border-brand bg-surface p-3 shadow-lg">
               <CardContent application={dragged} />
             </div>
           )}
@@ -128,26 +144,26 @@ function Column({
   onMove: (id: string, status: ApplicationStatus) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
-  const { label, dot } = statusInfo(status);
+  const { label } = statusInfo(status);
   return (
     <section
       ref={setNodeRef}
       aria-label={label}
-      className={`flex min-h-48 flex-col gap-2 rounded-md p-2 ${
+      className={`flex min-h-48 flex-col gap-2 rounded-xl p-2 transition-colors ${
         isOver
-          ? "bg-blue-50 outline-2 -outline-offset-2 outline-blue-500 dark:bg-blue-950"
-          : "bg-zinc-100 dark:bg-zinc-900"
+          ? "bg-brand-soft outline-2 -outline-offset-2 outline-brand"
+          : "bg-sunken"
       }`}
     >
-      <h2 className="flex items-center gap-2 px-1 py-1 text-sm font-medium">
-        <span aria-hidden className={`size-2 rounded-full ${dot}`} />
+      <h3 className="flex items-center gap-2 px-1.5 py-1 text-sm font-semibold">
+        <StatusDot status={status} />
         {label}
-        <span className="ml-auto tabular-nums text-zinc-600 dark:text-zinc-400">
+        <span className="ml-auto font-medium text-muted tabular-nums">
           {items.length}
         </span>
-      </h2>
+      </h3>
       {items.length === 0 ? (
-        <p className={`px-1 ${mutedText}`}>Aucune candidature</p>
+        <p className={`px-1.5 ${mutedText}`}>Aucune candidature</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((item) => (
@@ -178,7 +194,7 @@ function Card({
     <li
       ref={setNodeRef}
       {...listeners}
-      className={`flex cursor-grab flex-col gap-3 rounded-md border border-zinc-200 bg-background p-3 select-none dark:border-zinc-800 ${
+      className={`flex cursor-grab flex-col gap-2.5 rounded-lg border border-line bg-surface p-3 transition-shadow select-none hover:shadow-md ${
         isDragged ? "opacity-40" : ""
       }`}
     >
@@ -192,6 +208,7 @@ function Card({
           label={`Statut de ${application.company}, ${application.position}`}
           value={application.status}
           onChange={(status) => onMove(application.id, status)}
+          className="min-h-8 w-full rounded-md border border-line bg-canvas px-2 text-xs font-medium hover:border-line-strong"
         />
       </div>
     </li>
@@ -215,9 +232,11 @@ function CardContent({ application }: { application: ApplicationSummary }) {
         <p className={mutedText}>Envoyée le {formatDay(appliedAt)}</p>
       )}
       {followUpAt && (
-        <p className={followUpDue ? errorText : mutedText}>
-          {followUpDue ? "Relance à faire depuis le" : "Relance le"}{" "}
-          {formatDay(followUpAt)}
+        <p className={followUpDue ? "font-medium" : mutedText}>
+          <span className={followUpDue ? "marker" : ""}>
+            {followUpDue ? "À relancer depuis le" : "Relance le"}{" "}
+            {formatDay(followUpAt)}
+          </span>
         </p>
       )}
     </div>

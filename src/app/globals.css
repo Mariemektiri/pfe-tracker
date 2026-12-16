@@ -1,26 +1,146 @@
 @import "tailwindcss";
 
+/* Encre bleue sur papier d'ingénieur. Le jaune « marker » est un surligneur : il
+   marque seulement ce que l'étudiant doit faire maintenant. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light;
+  --canvas: #f4f6f8;
+  --surface: #ffffff;
+  --sunken: #e9edf2;
+  --line: #d9dfe7;
+  --line-strong: #8792a3;
+  --ink: #17233a;
+  --muted: #56637a;
+  --brand: #1d3fa8;
+  --on-brand: #ffffff;
+  --brand-soft: #e7ecfa;
+  --marker: #ffe45e;
+  --on-marker: #2b2500;
+  --danger: #b3261e;
+  --danger-soft: #fbeae8;
+  --success: #17693a;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Statuts : couleurs vérifiées pour le daltonisme. « Refusé » est neutre, car un
+     rouge serait confondu avec le vert de « Offre ». */
+  --to-apply: #8792a3;
+  --applied: #2f6fde;
+  --followed-up: #d97706;
+  --interview: #7c4ddb;
+  --offer: #1e9456;
+  --rejected: #5b6475;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: dark;
+    --canvas: #0e131c;
+    --surface: #161d29;
+    --sunken: #111824;
+    --line: #2a3444;
+    --line-strong: #66758c;
+    --ink: #e8edf5;
+    --muted: #a0aec4;
+    --brand: #9db6ff;
+    --on-brand: #0e1730;
+    --brand-soft: #1e2a4a;
+    --danger: #ff9c92;
+    --danger-soft: #3a1d1d;
+    --success: #7fd6a2;
+
+    --to-apply: #66758c;
+    --applied: #4c86ee;
+    --followed-up: #c97a14;
+    --interview: #9a75ee;
+    --offer: #2fa065;
+    --rejected: #8592a8;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-marker: var(--marker);
+  --color-on-marker: var(--on-marker);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-to-apply: var(--to-apply);
+  --color-applied: var(--applied);
+  --color-followed-up: var(--followed-up);
+  --color-interview: var(--interview);
+  --color-offer: var(--offer);
+  --color-rejected: var(--rejected);
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+
+  h1,
+  h2 {
+    font-stretch: 112%;
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+/* Trait de surligneur, légèrement penché comme à la main. */
+@utility marker {
+  padding-inline: 0.45em;
+  margin-inline-start: -0.45em;
+  color: var(--on-marker);
+  background: linear-gradient(
+    100deg,
+    transparent 0.2em,
+    var(--marker) 0.25em,
+    var(--marker) calc(100% - 0.25em),
+    transparent calc(100% - 0.2em)
+  );
+  box-decoration-break: clone;
+}
+
+/* Papier quadrillé : petits carreaux, et une ligne plus marquée tous les cinq. */
+@utility graph-paper {
+  --fine: color-mix(in srgb, var(--brand) 7%, transparent);
+  --bold: color-mix(in srgb, var(--brand) 13%, transparent);
+  background-image:
+    linear-gradient(var(--bold) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bold) 1px, transparent 1px),
+    linear-gradient(var(--fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fine) 1px, transparent 1px);
+  background-size:
+    60px 60px,
+    60px 60px,
+    12px 12px,
+    12px 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

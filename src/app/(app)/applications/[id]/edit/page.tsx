@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
 import { getApplication } from "@/lib/data/applications";
 import { getTimeZone } from "@/lib/data/users";
 import { toDayInput } from "@/lib/dates";
@@ -22,9 +23,11 @@ export default async function EditApplicationPage({
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Modifier la candidature
-      </h1>
+      <PageHeader
+        title="Modifier la candidature"
+        description={`${application.company}, ${application.position}`}
+        back={{ href: `/applications/${id}`, label: "Retour à la candidature" }}
+      />
       <ApplicationForm
         // Repart des valeurs enregistrées dès que la candidature a changé.
         key={application.updatedAt.toISOString()}

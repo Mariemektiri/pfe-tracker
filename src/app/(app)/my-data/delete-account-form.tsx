@@ -2,7 +2,7 @@
 
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/form-field";
-import { errorText, secondaryButton } from "@/components/ui";
+import { dangerButton, errorText } from "@/components/ui";
 import { runAction } from "../applications/run-action";
 import { deleteAccountAction } from "./actions";
 
@@ -60,10 +60,7 @@ export function DeleteAccountForm({
           {error}
         </p>
       )}
-      <button
-        disabled={pending}
-        className={`self-start text-red-700 dark:text-red-400 ${secondaryButton}`}
-      >
+      <button disabled={pending} className={`self-start ${dangerButton}`}>
         {pending ? "Suppression…" : "Supprimer mon compte"}
       </button>
     </form>

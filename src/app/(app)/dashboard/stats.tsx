@@ -1,9 +1,19 @@
-import { StatusBadge } from "@/components/status-badge";
-import { mutedText } from "@/components/ui";
+import Link from "next/link";
+import { StatusDot } from "@/components/status-badge";
+import { card, mutedText } from "@/components/ui";
 import { STATUSES } from "@/lib/application-status";
 import type { ApplicationStats } from "@/lib/stats";
 
 const plural = (count: number) => (count > 1 ? "s" : "");
+
+const FILL = {
+  TO_APPLY: "bg-to-apply",
+  APPLIED: "bg-applied",
+  FOLLOWED_UP: "bg-followed-up",
+  INTERVIEW: "bg-interview",
+  OFFER: "bg-offer",
+  REJECTED: "bg-rejected",
+};
 
 export function Stats({ stats }: { stats: ApplicationStats }) {
   const { byStatus, total, sent, replied, responseRate, interviewed } = stats;
@@ -17,44 +27,69 @@ export function Stats({ stats }: { stats: ApplicationStats }) {
       label: "Taux de réponse",
       value: responseRate === null ? "–" : `${responseRate} %`,
       detail: sent
-        ? `${replied} réponse${plural(replied)} sur ${sent} envoyée${plural(sent)}, refus compris`
+        ? `${replied} sur ${sent}, refus compris`
         : "Aucune candidature envoyée",
     },
     {
       label: "Entretiens obtenus",
       value: String(interviewed),
-      detail: "Candidatures passées par un entretien",
+      detail: `candidature${plural(interviewed)} concernée${plural(interviewed)}`,
     },
   ];
 
   return (
-    <section aria-label="Statistiques" className="flex flex-col gap-4">
-      <dl className="grid gap-4 sm:grid-cols-3">
+    <section
+      aria-label="Statistiques"
+      className={`flex flex-col justify-between gap-6 p-5 sm:p-6 ${card}`}
+    >
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
         {figures.map(({ label, value, detail }) => (
-          <div
-            key={label}
-            className="rounded-md border border-zinc-200 p-4 dark:border-zinc-800"
-          >
-            <dt className={mutedText}>{label}</dt>
+          <div key={label}>
+            <dt className="text-sm font-medium">{label}</dt>
             <dd>
-              <span className="block text-3xl font-semibold">{value}</span>
+              <span className="block text-3xl font-bold [font-stretch:112%]">
+                {value}
+              </span>
               <span className={mutedText}>{detail}</span>
             </dd>
           </div>
         ))}
       </dl>
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        {STATUSES.map(({ value }) => (
-          <div key={value} className="flex gap-2">
-            <dt>
-              <StatusBadge status={value} />
-            </dt>
-            <dd className="font-semibold tabular-nums">
-              {byStatus[value] ?? 0}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-col gap-3">
+        {/* La liste en dessous donne les mêmes valeurs en texte. */}
+        <div
+          aria-hidden
+          className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+        >
+          {STATUSES.map(({ value, label }) => {
+            const count = byStatus[value] ?? 0;
+            return count > 0 ? (
+              <span
+                key={value}
+                title={`${label} : ${count} sur ${total}`}
+                className={FILL[value]}
+                style={{ flexGrow: count }}
+              />
+            ) : null;
+          })}
+        </div>
+        <ul className="-mx-2 flex flex-wrap gap-x-1 text-sm">
+          {STATUSES.map(({ value, label }) => (
+            <li key={value}>
+              <Link
+                href={`/applications?status=${value}`}
+                className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-sunken"
+              >
+                <StatusDot status={value} />
+                {label}
+                <span className="font-semibold tabular-nums">
+                  {byStatus[value] ?? 0}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

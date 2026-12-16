@@ -1,5 +1,8 @@
+import { CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
-import { mutedText } from "@/components/ui";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { card } from "@/components/ui";
 import { listUserInterviews } from "@/lib/data/interviews";
 import { getTimeZone } from "@/lib/data/users";
 import { requireUser } from "@/lib/session";
@@ -17,48 +20,44 @@ export default async function InterviewsPage() {
   ]);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      <section className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Mes prochains entretiens
-        </h1>
-        {upcoming.length === 0 ? (
-          <div className="flex flex-col gap-2 rounded-md border border-dashed border-zinc-300 p-8 dark:border-zinc-700">
-            <h2 className="font-medium">Aucun entretien à venir</h2>
-            <p className={mutedText}>
-              Pour en ajouter un, ouvrez la fiche d&apos;une candidature.
-            </p>
-          </div>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {upcoming.map(({ application, ...interview }) => (
-              <InterviewItem
-                key={interview.id}
-                interview={interview}
-                timeZone={timeZone}
-                application={application}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+    <div className="flex max-w-3xl flex-col gap-6">
+      <PageHeader title="Mes prochains entretiens" />
+      {upcoming.length === 0 ? (
+        <EmptyState icon={CalendarDays} title="Aucun entretien à venir">
+          Pour en ajouter un, ouvrez la fiche d&apos;une candidature.
+        </EmptyState>
+      ) : (
+        <InterviewList interviews={upcoming} timeZone={timeZone} />
+      )}
       {past.length > 0 && (
         <details>
-          <summary className="cursor-pointer font-semibold">
+          <summary className="pb-4 font-semibold">
             Entretiens passés ({past.length})
           </summary>
-          <ul className="flex flex-col gap-3 pt-4">
-            {past.map(({ application, ...interview }) => (
-              <InterviewItem
-                key={interview.id}
-                interview={interview}
-                timeZone={timeZone}
-                application={application}
-              />
-            ))}
-          </ul>
+          <InterviewList interviews={past} timeZone={timeZone} />
         </details>
       )}
     </div>
+  );
+}
+
+function InterviewList({
+  interviews,
+  timeZone,
+}: {
+  interviews: Awaited<ReturnType<typeof listUserInterviews>>["past"];
+  timeZone: string;
+}) {
+  return (
+    <ul className={`flex flex-col divide-y divide-line p-5 sm:p-6 ${card}`}>
+      {interviews.map(({ application, ...interview }) => (
+        <InterviewItem
+          key={interview.id}
+          interview={interview}
+          timeZone={timeZone}
+          application={application}
+        />
+      ))}
+    </ul>
   );
 }

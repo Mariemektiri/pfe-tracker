@@ -1,13 +1,24 @@
 // Classes partagées par les boutons, liens et champs.
-const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
+const button =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-60";
 
-export const primaryButton = `inline-flex items-center justify-center rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-60 ${focus}`;
+export const primaryButton = `${button} bg-brand text-on-brand not-disabled:hover:bg-brand/90`;
 
-export const secondaryButton = `inline-flex items-center justify-center rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-800 ${focus}`;
+export const secondaryButton = `${button} border border-line bg-surface text-ink not-disabled:hover:border-line-strong not-disabled:hover:bg-sunken`;
 
-export const field = `w-full rounded-md border border-zinc-300 bg-background px-3 py-2 text-sm aria-invalid:border-red-600 dark:border-zinc-700 ${focus}`;
+export const dangerButton = `${button} border border-line bg-surface text-danger not-disabled:hover:border-danger not-disabled:hover:bg-danger-soft`;
 
-export const errorText = "text-sm text-red-700 dark:text-red-400";
+export const iconButton =
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-sunken hover:text-ink disabled:opacity-60";
 
-export const mutedText = "text-sm text-zinc-600 dark:text-zinc-400";
+export const textLink =
+  "font-medium text-brand underline decoration-brand/40 underline-offset-4 hover:decoration-brand";
+
+export const field =
+  "min-h-10 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted aria-invalid:border-danger";
+
+export const card = "rounded-xl border border-line bg-surface";
+
+export const errorText = "text-sm text-danger";
+
+export const mutedText = "text-sm text-muted";

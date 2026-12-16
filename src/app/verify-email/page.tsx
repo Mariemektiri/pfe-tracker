@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AuthShell } from "@/components/auth-shell";
 import { signedTokenSchema } from "@/lib/schemas";
 import { VerifyForm } from "./verify-form";
 
@@ -12,14 +13,12 @@ export default function VerifyEmailPage({
   searchParams,
 }: PageProps<"/verify-email">) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Confirmation de votre adresse
-      </h1>
+    <AuthShell>
+      <h1 className="text-2xl font-bold">Confirmation de votre adresse</h1>
       <Suspense fallback={<p>Chargement…</p>}>
         <TokenForm searchParams={searchParams} />
       </Suspense>
-    </main>
+    </AuthShell>
   );
 }
 

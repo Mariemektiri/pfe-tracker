@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { Field } from "@/components/form-field";
-import { errorText, primaryButton, secondaryButton } from "@/components/ui";
+import {
+  card,
+  errorText,
+  primaryButton,
+  secondaryButton,
+} from "@/components/ui";
 import {
   INTERVIEW_MODE_LABELS,
   INTERVIEW_TYPE_LABELS,
@@ -63,7 +68,7 @@ export function InterviewForm({
     <form
       noValidate
       onSubmit={handleSubmit(save)}
-      className="flex max-w-2xl flex-col gap-5"
+      className={`flex w-full max-w-3xl flex-col gap-6 p-5 sm:p-8 ${card}`}
     >
       <div className="grid gap-5 sm:grid-cols-3">
         <Field

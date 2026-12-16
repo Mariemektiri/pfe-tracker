@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
 import { getInterview } from "@/lib/data/interviews";
 import { getTimeZone } from "@/lib/data/users";
 import { toDateTimeInput } from "@/lib/dates";
@@ -24,14 +25,14 @@ export default async function EditInterviewPage({
     interview;
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Modifier l&apos;entretien
-        </h1>
-        <p className="wrap-anywhere">
-          {application.company}, {application.position}
-        </p>
-      </div>
+      <PageHeader
+        title="Modifier l'entretien"
+        description={`${application.company}, ${application.position}`}
+        back={{
+          href: `/applications/${application.id}`,
+          label: "Retour à la candidature",
+        }}
+      />
       <InterviewForm
         key={updatedAt.toISOString()}
         applicationId={application.id}

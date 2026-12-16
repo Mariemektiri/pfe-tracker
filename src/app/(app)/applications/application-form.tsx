@@ -6,7 +6,12 @@ import { useRouter } from "next/navigation";
 import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { Field } from "@/components/form-field";
-import { errorText, primaryButton, secondaryButton } from "@/components/ui";
+import {
+  card,
+  errorText,
+  primaryButton,
+  secondaryButton,
+} from "@/components/ui";
 import { STATUSES } from "@/lib/application-status";
 import { addDays, dayIn, FOLLOW_UP_DELAY_DAYS, toDayInput } from "@/lib/dates";
 import { type ApplicationInput, applicationCreateSchema } from "@/lib/schemas";
@@ -98,7 +103,7 @@ export function ApplicationForm({
     <form
       noValidate
       onSubmit={handleSubmit(save)}
-      className="flex max-w-2xl flex-col gap-5"
+      className={`flex w-full max-w-3xl flex-col gap-6 p-5 sm:p-8 ${card}`}
     >
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Entreprise (obligatoire)" error={errors.company?.message}>

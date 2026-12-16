@@ -16,7 +16,7 @@ export default function AppError({
 
   return (
     <div role="alert" className="flex flex-col items-start gap-4">
-      <h1 className="text-2xl font-semibold">
+      <h1 className="text-2xl font-bold">
         Impossible d&apos;afficher cette page
       </h1>
       <p className={mutedText}>

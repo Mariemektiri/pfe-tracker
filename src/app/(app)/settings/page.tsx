@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { mutedText } from "@/components/ui";
+import { PageHeader } from "@/components/page-header";
+import { Section } from "@/components/section";
+import { mutedText, secondaryButton } from "@/components/ui";
 import { getUserSettings } from "@/lib/data/users";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
@@ -20,29 +22,41 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Préférences</h1>
-      {settings?.demoExpiresAt ? (
-        <p className={mutedText}>
-          Le rappel quotidien par e-mail n&apos;existe pas dans la démonstration.
-        </p>
-      ) : (
-        <>
-          <p className={`${mutedText} wrap-anywhere`}>
-            Adresse e-mail : {settings?.email} (
-            {settings?.emailVerified ? "confirmée" : "à confirmer"})
+      <PageHeader title="Préférences" />
+      <div className="flex max-w-3xl flex-col gap-5">
+        <Section title="Rappels par e-mail">
+          {settings?.demoExpiresAt ? (
+            <p className={mutedText}>
+              Le rappel quotidien par e-mail n&apos;existe pas dans la
+              démonstration.
+            </p>
+          ) : (
+            <>
+              <p className={`${mutedText} wrap-anywhere`}>
+                Adresse e-mail : {settings?.email} (
+                {settings?.emailVerified ? "confirmée" : "à confirmer"})
+              </p>
+              <RemindersForm enabled={settings?.emailReminders ?? false} />
+            </>
+          )}
+        </Section>
+        <Section title="Fuseau horaire">
+          <TimeZoneForm
+            // Reprend le fuseau détecté si la détection se termine sur cette page.
+            key={String(Boolean(settings?.timeZone))}
+            timeZone={timeZone}
+            timeZones={timeZones}
+          />
+        </Section>
+        <Section title="Mes données">
+          <p className={mutedText}>
+            Téléchargez tout ce que contient votre compte, ou supprimez-le.
           </p>
-          <RemindersForm enabled={settings?.emailReminders ?? false} />
-        </>
-      )}
-      <TimeZoneForm
-        // Reprend le fuseau détecté si la détection se termine sur cette page.
-        key={String(Boolean(settings?.timeZone))}
-        timeZone={timeZone}
-        timeZones={timeZones}
-      />
-      <Link href="/my-data" className="self-start text-sm underline">
-        Mes données : exporter ou supprimer mon compte
-      </Link>
+          <Link href="/my-data" className={`self-start ${secondaryButton}`}>
+            Exporter ou supprimer
+          </Link>
+        </Section>
+      </div>
     </>
   );
 }

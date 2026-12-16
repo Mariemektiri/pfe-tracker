@@ -49,5 +49,5 @@ export const proxy = auth((request) => {
 
 export const config = {
   // Fichiers techniques exclus, sinon la page de connexion perdrait son style.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$|icon\\.svg$).*)"],
 };

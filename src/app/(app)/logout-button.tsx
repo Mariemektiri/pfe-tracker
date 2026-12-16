@@ -1,7 +1,8 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { useTransition } from "react";
-import { secondaryButton } from "@/components/ui";
+import { iconButton } from "@/components/ui";
 import { logout } from "./logout-action";
 
 export function LogoutButton() {
@@ -9,7 +10,9 @@ export function LogoutButton() {
   return (
     <button
       disabled={pending}
-      className={secondaryButton}
+      aria-label="Se déconnecter"
+      title="Se déconnecter"
+      className={iconButton}
       onClick={() =>
         startTransition(async () => {
           await logout();
@@ -20,7 +23,7 @@ export function LogoutButton() {
         })
       }
     >
-      Se déconnecter
+      <LogOut aria-hidden className="size-5" />
     </button>
   );
 }

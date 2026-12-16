@@ -17,7 +17,10 @@ test("un recruteur essaie la démonstration sans s'inscrire", async ({
   ).toContainText("63 %");
 
   await test.step("l'exemple d'analyse est présenté comme un exemple", async () => {
-    await page.getByRole("link", { name: "Bibliofiction" }).click();
+    await page
+      .getByRole("region", { name: "Entretien", exact: true })
+      .getByRole("link", { name: "Bibliofiction" })
+      .click();
     await page.getByRole("link", { name: /^CV développement web/ }).click();
     await expect(page.getByText("Exemple rédigé à la main")).toBeVisible();
     await expect(page.getByText("n'a pas été retrouvé")).toHaveCount(0);

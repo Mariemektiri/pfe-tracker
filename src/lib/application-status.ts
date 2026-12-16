@@ -10,12 +10,12 @@ export const STATUSES: {
   label: string;
   dot: string;
 }[] = [
-  { value: "TO_APPLY", label: "À postuler", dot: "bg-zinc-400" },
-  { value: "APPLIED", label: "Postulé", dot: "bg-blue-500" },
-  { value: "FOLLOWED_UP", label: "Relancé", dot: "bg-amber-500" },
-  { value: "INTERVIEW", label: "Entretien", dot: "bg-violet-500" },
-  { value: "OFFER", label: "Offre", dot: "bg-green-600" },
-  { value: "REJECTED", label: "Refusé", dot: "bg-red-500" },
+  { value: "TO_APPLY", label: "À postuler", dot: "border-2 border-to-apply" },
+  { value: "APPLIED", label: "Postulé", dot: "bg-applied" },
+  { value: "FOLLOWED_UP", label: "Relancé", dot: "bg-followed-up" },
+  { value: "INTERVIEW", label: "Entretien", dot: "bg-interview" },
+  { value: "OFFER", label: "Offre", dot: "bg-offer" },
+  { value: "REJECTED", label: "Refusé", dot: "bg-rejected" },
 ];
 
 const byValue = Object.fromEntries(
