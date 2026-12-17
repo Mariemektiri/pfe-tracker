@@ -20,7 +20,7 @@ spring:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
     properties:
       hibernate:
-        # Prisma created case-sensitive names such as "StatusChange"."applicationId".
+        # The tables have case-sensitive names such as "StatusChange"."applicationId".
         globally_quoted_identifiers: true
         # "timestamp" columns without time zone hold UTC, whatever the server's zone.
         jdbc.time_zone: UTC
@@ -30,7 +30,12 @@ spring:
       fail-on-unknown-properties: true
       # Absent fields stay null, so that a PATCH can tell them from fields set to null.
       use-null-for-missing-reference-values: true
-  mail: # Optional: without SMTP_HOST, no reminder is sent. With Resend: smtp.resend.com.
+  servlet:
+    multipart: # The PDF of a sent CV: 2 MB at most (SentCvService), plus the packaging.
+      max-file-size: 2000001B
+      max-request-size: 2100KB
+      file-size-threshold: 2100KB # Stays in memory: nothing personal is written to a temporary file.
+  mail: # Optional: without SMTP_HOST, no e-mail is sent. With Resend: smtp.resend.com.
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
     username: ${SMTP_USERNAME:resend}
@@ -64,7 +69,7 @@ app:
   # Public address of the Next.js application: the only allowed CORS origin, and the base of redirects.
   url: ${APP_URL:http://localhost:3000}
   # No default: the application must not start with a secret that anyone can read here.
-  # Same value as in Next.js, so that both count the same login attempts.
+  # Signs the session tokens and the links sent by e-mail. Changing it signs everyone out.
   auth-secret: ${AUTH_SECRET:}
   # Shared with Next.js, which sends the visitor's IP address. Empty: that address is ignored.
   proxy-secret: ${PROXY_SECRET:}
@@ -74,7 +79,7 @@ app:
   anthropic:
     api-key: ${ANTHROPIC_API_KEY:} # Optional: without it, the analysis answers "not configured".
     base-url: https://api.anthropic.com
-  # Sender of the reminders, such as "PFE Tracker <rappels@example.com>".
+  # Sender of the e-mails, such as "PFE Tracker <rappels@example.com>".
   email-from: ${EMAIL_FROM:}
   jobs: # Seconds, minutes, hours, day, month, weekday. "-" turns a job off.
     reminders: ${REMINDERS_CRON:0 5 * * * *}

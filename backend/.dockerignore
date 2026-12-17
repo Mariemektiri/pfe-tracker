@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies is sent to Docker: no secret can enter the image by mistake.
+*
+!.mvn
+!mvnw
+!pom.xml
+!src
+src/test

@@ -6,33 +6,27 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { mutedText, primaryButton } from "@/components/ui";
 import { getApplication } from "@/lib/data/applications";
-import { listCvVersions } from "@/lib/data/cv-versions";
-import { isDemoUser } from "@/lib/data/demo";
-import { getTimeZone } from "@/lib/data/users";
+import { getAnalysisQuota, listCvVersions } from "@/lib/data/cvs";
 import { formatShortDateTime } from "@/lib/dates";
-import { getRemaining } from "@/lib/rate-limit";
 import { readIds } from "@/lib/page-params";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { NoInventionNotice } from "../no-invention-notice";
 import { AnalysisForm } from "./analysis-form";
 
 export const metadata: Metadata = { title: "Analyser mon CV | PFE Tracker" };
-
-// En secondes. S'applique à la Server Action de cette page, qui attend l'IA.
-export const maxDuration = 180;
 
 export default async function NewAnalysisPage({
   params,
 }: PageProps<"/applications/[id]/analyses/new">) {
   const user = await requireUser();
   const { id } = await readIds(params);
-  const application = await getApplication(user.id, id);
+  const application = await getApplication(id);
   if (!application) notFound();
-  if (await isDemoUser(user.id)) return <DemoNotice />;
+  if (user.demoExpiresAt) return <DemoNotice />;
   const [cvs, { remaining, resetAt }, timeZone] = await Promise.all([
-    listCvVersions(user.id),
-    getRemaining("cv-analysis", user.id),
-    getTimeZone(user.id),
+    listCvVersions(),
+    getAnalysisQuota(),
+    getTimeZone(),
   ]);
 
   return (
@@ -63,8 +57,6 @@ export default async function NewAnalysisPage({
               : `Limite atteinte. Prochaine analyse possible le ${resetAt ? formatShortDateTime(resetAt, timeZone) : "lendemain"}.`}
           </p>
           <AnalysisForm
-            // Repart du texte enregistré s'il a été modifié ailleurs.
-            key={application.offerText}
             applicationId={id}
             offerText={application.offerText ?? ""}
             cvs={cvs.map(({ id, name }) => ({ id, name }))}

@@ -6,8 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { primaryButton } from "@/components/ui";
 import { getApplicationStats, listApplications } from "@/lib/data/applications";
 import { listUserInterviews } from "@/lib/data/interviews";
-import { getTimeZone } from "@/lib/data/users";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { Board } from "./board";
 import { Stats } from "./stats";
 import { ToDo } from "./to-do";
@@ -15,12 +14,12 @@ import { ToDo } from "./to-do";
 export const metadata: Metadata = { title: "Tableau de bord | PFE Tracker" };
 
 export default async function DashboardPage() {
-  const user = await requireUser();
+  await requireUser();
   const [applications, stats, { upcoming }, timeZone] = await Promise.all([
-    listApplications(user.id),
-    getApplicationStats(user.id),
-    listUserInterviews(user.id),
-    getTimeZone(user.id),
+    listApplications(),
+    getApplicationStats(),
+    listUserInterviews(),
+    getTimeZone(),
   ]);
 
   return (

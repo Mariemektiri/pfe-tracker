@@ -7,8 +7,6 @@ const baseURL = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: Boolean(process.env.CI),
-  // Un test après l'autre : la base de `npx prisma dev` supporte mal les accès
-  // simultanés (blocages, lectures vides).
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 15_000 }, // Le premier chargement peut être lent.
@@ -23,13 +21,7 @@ export default defineConfig({
   webServer: {
     command: `npm run start -- -p ${PORT}`,
     url: baseURL,
-    env: {
-      APP_URL: baseURL,
-      AUTH_URL: baseURL,
-      AUTH_TRUST_HOST: "true",
-      // Vides : un test n'envoie jamais d'e-mail et ne dépense jamais de crédit IA.
-      RESEND_API_KEY: "",
-      ANTHROPIC_API_KEY: "",
-    },
+    // L'API doit déjà tourner (backend/README.md).
+    env: { API_URL: process.env.API_URL ?? "http://localhost:8090" },
   },
 });

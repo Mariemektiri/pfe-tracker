@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { getApplication } from "@/lib/data/applications";
-import { getTimeZone } from "@/lib/data/users";
 import { toDayInput } from "@/lib/dates";
 import { readIds } from "@/lib/page-params";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { ApplicationForm } from "../../application-form";
 
 export const metadata: Metadata = {
@@ -15,11 +14,11 @@ export const metadata: Metadata = {
 export default async function EditApplicationPage({
   params,
 }: PageProps<"/applications/[id]/edit">) {
-  const user = await requireUser();
+  await requireUser();
   const { id } = await readIds(params);
-  const application = await getApplication(user.id, id);
+  const application = await getApplication(id);
   if (!application) notFound();
-  const timeZone = await getTimeZone(user.id);
+  const timeZone = await getTimeZone();
 
   return (
     <>

@@ -14,12 +14,12 @@ import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.type.LogicalType;
 
-/** Keeps the JSON identical to the one the Next.js API produces. */
+/** The JSON format that the frontend expects. */
 @Configuration
 public class JsonConfig {
 
     @Bean
-    JsonMapperBuilderCustomizer sameJsonAsNextJs() {
+    JsonMapperBuilderCustomizer jsonOfTheFrontend() {
         return builder -> builder
                 .addModule(new SimpleModule().addSerializer(new InstantSerializer()))
                 // Like Zod: the number 5 is not the text "5".
@@ -27,6 +27,10 @@ public class JsonConfig {
                         .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
                         .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
                         .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
+                .withCoercionConfig(LogicalType.Boolean, value -> value
+                        .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
                 .withCoercionConfig(LogicalType.Enum, value -> value
                         .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
                         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail));

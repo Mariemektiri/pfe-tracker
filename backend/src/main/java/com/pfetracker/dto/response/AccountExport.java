@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Everything the application knows about a person, in one file. Same format as the Next.js export. No
+ * Everything the application knows about a person, in one file. No
  * password hash and no Google token; the PDFs are downloaded one by one from "Mes CV".
  */
 public record AccountExport(

@@ -1,18 +1,24 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { signIn } from "@/auth";
-import { getSessionUser } from "@/lib/session";
+import { ApiError, callApi } from "@/lib/api";
+import { getSessionUser, openSession } from "@/lib/session";
 
-// Adresse publique, comme l'inscription. La limite est vérifiée dans src/auth.ts.
+// Adresse publique, comme l'inscription. L'API limite le nombre d'essais.
 export async function startDemo() {
   // Ne remplace pas la session d'une personne déjà connectée.
   if (await getSessionUser()) redirect("/dashboard");
   try {
-    await signIn("demo", { redirectTo: "/dashboard" });
+    const response = await callApi("/api/auth/demo", {
+      method: "POST",
+      // Ajouté par Vercel. Absent : le navigateur le donnera ensuite.
+      json: { timeZone: (await headers()).get("x-vercel-ip-timezone") },
+    });
+    await openSession(response);
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login?error=DemoUnavailable");
-    throw error; // Une connexion réussie passe ici : `redirect` lève une exception.
+    if (error instanceof ApiError) redirect("/login?error=DemoUnavailable");
+    throw error;
   }
+  redirect("/dashboard");
 }

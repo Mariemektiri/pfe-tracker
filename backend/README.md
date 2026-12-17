@@ -1,8 +1,8 @@
 # PFE Tracker API
 
-Spring Boot 4.1 API that will replace the backend of the Next.js application, module by module. The plan is in [docs/MIGRATION.md](../docs/MIGRATION.md).
+Spring Boot 4.1 API of PFE Tracker. It holds all the rules, the security and the access to the database. The Next.js site at the root of the repository only displays pages and passes requests on to it.
 
-**Today:** login, applications, status history, interviews, statistics, CV versions, AI analysis, reminders, demo, export and account deletion work through the API. The frontend does not use it yet.
+It replaced a backend written in Next.js: [docs/MIGRATION.md](../docs/MIGRATION.md) tells how and why. It is not hosted yet: see [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 ## Run it
 
@@ -19,6 +19,8 @@ The `local` profile provides a development `AUTH_SECRET` and sends the e-mails t
 
 Stop the database with `docker compose down`. Add `-v` to erase its data too.
 
+To run the same image as the server, see [Docker image](#docker-image).
+
 Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker. The rules alone, without Docker: `./mvnw test -Dtest="*ServiceTest,UserTimeTest,CvQuotesTest"`.
 
 | Variable | Default (docker-compose) |
@@ -26,16 +28,31 @@ Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in D
 | `DATABASE_JDBC_URL` | `jdbc:postgresql://localhost:5433/pfe_tracker` |
 | `DATABASE_USERNAME`, `DATABASE_PASSWORD` | `postgres` |
 | `PORT` | `8090` |
-| `AUTH_SECRET` | None: required, 32 characters or more. Same value as Next.js |
+| `AUTH_SECRET` | None: required, 32 characters or more. Signs the sessions and the e-mail links |
 | `APP_URL` | `http://localhost:3000`. The only address allowed by CORS |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Empty: no Google login |
-| `PROXY_SECRET` | Empty: the visitor's address sent by Next.js is ignored |
+| `PROXY_SECRET` | Empty: the visitor's address sent by Next.js is ignored, and the attempts of all visitors are counted together. Same value as Next.js |
 | `ANTHROPIC_API_KEY` | Empty: the analysis answers 503 "not configured" |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Empty host: no e-mail. Port `587`, user `resend`. With Resend: `smtp.resend.com` and the API key as password |
 | `EMAIL_FROM` | Empty: no e-mail. Example: `PFE Tracker <rappels@example.com>` |
 | `REMINDERS_CRON`, `CLEANUP_CRON` | `0 5 * * * *`: every hour, at five past. `-` turns a job off |
 
-> Never point it at a database that already has the tables: Spring refuses to start. The correct way to do it is in [section 8 of the migration plan](../docs/MIGRATION.md#8-existing-data).
+> Never point it at a database whose tables were created by the old version: Spring refuses to start. The correct way to do it is in [section 8 of the migration plan](../docs/MIGRATION.md#8-existing-data).
+
+## Docker image
+
+```bash
+docker build -t pfe-tracker-api .
+docker run --rm -p 8090:8090 -e AUTH_SECRET=a-long-random-value-of-32-characters \
+  -e DATABASE_JDBC_URL=jdbc:postgresql://host.docker.internal:5433/pfe_tracker pfe-tracker-api
+```
+
+- **Two stages:** the first compiles with the JDK, the second keeps only the application and a smaller Java.
+- **No secret inside:** `.dockerignore` lets only the source code in. Secrets are given at the start.
+- **Made for 512 MB and half a processor.** The Java options are in the `Dockerfile`.
+- The tests do not run during the build, because they need Docker: GitHub Actions runs them.
+
+How to put it online: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 ## Login
 
@@ -46,6 +63,11 @@ Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in D
 | `GET /api/auth/signin/google?callbackUrl=/dashboard` | Redirects to Google, which comes back to `/api/auth/callback/google` |
 | `POST /api/auth/refresh` | 200 and new cookies, or 401 |
 | `POST /api/auth/logout` | 204. Signs out every device |
+| `GET /api/auth/providers` | Whether Google login is set up |
+| `POST /api/auth/password-reset-requests` `{email}` | 204, whether or not the account exists |
+| `POST /api/auth/password-resets` `{token, password}` | 204. Signs out every device. 400 if the link is no longer valid |
+| `POST /api/auth/email-verifications` `{token}` | 204, or 400 |
+| `POST /api/me/verification-email` | 204. Sends the confirmation again, every 5 minutes at most |
 
 The session is two JWTs in `HttpOnly` cookies: an **access token** (15 minutes) that opens the API, and a **refresh token** (7 days) that only obtains new ones. They never appear in the JSON. How it works, and its limits: [section 6 of the migration plan](../docs/MIGRATION.md#login-and-session).
 
@@ -57,6 +79,20 @@ curl -i localhost:8090/api/auth/register -H "Content-Type: application/json" \
 ```
 
 The code is in `security`: `SecurityConfig` (what is public, CORS, Google), `TokenService` (signs and checks), `AuthCookies` (writes the cookies), `UserAuthenticationConverter` (compares the token with the database on each request).
+
+## Applications, interviews and CVs
+
+| Route | Role |
+|---|---|
+| `GET, POST /api/applications` | List (without the long texts) or create. Filters: `status`, `q`, `followUpDue=true`. Order: `sort` |
+| `GET, PATCH, DELETE /api/applications/{id}` | Read, change, delete |
+| `GET /api/applications/{id}/status-changes` | Status history |
+| `GET, POST /api/applications/{id}/interviews` | Interviews of one application |
+| `GET /api/interviews`, `GET, PATCH, DELETE /api/interviews/{id}` | All the interviews, or one of them |
+| `GET, PUT, DELETE /api/applications/{id}/cv` | The PDF that was sent: 2 MB at most, as a form with a `pdf` part |
+| `GET /api/sent-cvs` | Sent PDFs and Overleaf links, without the files |
+| `GET, POST /api/cv-versions`, `GET, PATCH, DELETE /api/cv-versions/{id}` | CV versions |
+| `GET /api/me/stats` | Dashboard figures |
 
 ## AI analysis
 
@@ -86,6 +122,8 @@ To see a reminder locally, set `REMINDERS_CRON="*/30 * * * * *"`, choose a time 
 
 | Route | Answer |
 |---|---|
+| `GET, PATCH /api/me` | Name, address, time zone and daily reminder |
+| `PUT /api/me/detected-time-zone` `{timeZone}` | 204. Kept only if the user has no time zone yet |
 | `POST /api/auth/demo` `{timeZone}` (optional) | 201 and the cookies of a new private account with fictional data (`resources/demo/demo.json`). Refused and deleted after 24 hours |
 | `GET /api/me/summary` | What the account contains |
 | `GET /api/me/export` | All the user's data, as a JSON file. No password hash and no PDF |
@@ -101,13 +139,16 @@ Errors always look like `{"error":{"code":"NOT_FOUND","message":"Élément intro
 |---|---|
 | 400 | Invalid field, parameter or JSON |
 | 401 | Not signed in |
-| 403 | Signed in, but the role does not allow it: an AI analysis in the demo |
+| 403 | Signed in, but the role does not allow it: an AI analysis or a PDF in the demo |
 | 404 | Unknown object, **or one that belongs to someone else** |
-| 405 | Wrong method. No body, as in the Next.js API |
+| 405 | Wrong method. No body |
 | 409 | Address already used, or an analysis is already running |
+| 413 | Body too large: 1 MB of JSON, or a PDF over 2 MB |
 | 429 | Too many attempts. The message says when to try again |
 | 500 | Unexpected error. The details are in the log only |
-| 503 | The AI analysis has no key |
+| 503 | The AI analysis has no key, or an e-mail could not be sent |
+
+Next.js adds its own 502, with the code `API_UNAVAILABLE`, when this API does not answer.
 
 `ApiErrors` builds them all, and `ErrorPageController` covers what fails before a controller is reached.
 
@@ -159,7 +200,7 @@ PostgreSQL
 
 - **Repositories extend `Repository`, not `JpaRepository`.** The latter adds `findById(id)` and `findAll()`, which ignore the owner. Here they do not exist, so they cannot be used by mistake.
 - **Hibernate never changes the tables** (`ddl-auto: validate`). Only the Flyway files in `src/main/resources/db/migration` do. Never edit one that has already run: add a new file.
-- **Ids and `updatedAt` are created in Java**, because Prisma did it in its own code and not in the database.
+- **Ids and `updatedAt` are created in Java**, not in the database: the tables come from the old version, which worked this way.
 - **A `PATCH` distinguishes three cases**: absent field (`null`), erased field (`Optional.empty()`) and new value (`Optional.of(...)`).
 - **Ownership is checked in every service.** Each method takes the `userId` of the token and loads the object with it: someone else's object gives 404. When you add a route with an id, `OwnershipTest` fails until you add it to its list.
-- **Call `touch()` in every update service**: the current API changes `updatedAt` even when nothing else changes.
+- **Call `touch()` in every update service**: `updatedAt` changes even when nothing else does, and lists are sorted by it.

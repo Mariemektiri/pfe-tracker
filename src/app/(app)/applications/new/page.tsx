@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { getTimeZone } from "@/lib/data/users";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { ApplicationForm } from "../application-form";
 
 export const metadata: Metadata = {
@@ -9,8 +8,8 @@ export const metadata: Metadata = {
 };
 
 export default async function NewApplicationPage() {
-  const user = await requireUser();
-  const timeZone = await getTimeZone(user.id);
+  await requireUser();
+  const timeZone = await getTimeZone();
   return (
     <>
       <PageHeader

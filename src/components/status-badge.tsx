@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { ApplicationStatus } from "@/lib/types";
 import { statusInfo } from "@/lib/application-status";
 
 export function StatusDot({ status }: { status: ApplicationStatus }) {

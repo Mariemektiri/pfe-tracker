@@ -40,7 +40,7 @@ class UserTimeTest {
         assertThat(in(timeZone).today("alice")).isEqualTo(expected);
     }
 
-    /** Expected values produced by parseDateTimeInput in src/lib/dates.ts. */
+    /** Expected values produced by the former backend: the interviews already saved depend on them. */
     @ParameterizedTest
     @CsvSource({
         "Europe/Paris, 2027-01-15T10:00, 2027-01-15T09:00:00Z", // Winter.

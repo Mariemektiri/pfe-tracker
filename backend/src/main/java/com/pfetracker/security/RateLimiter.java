@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Same limits and same keys as src/lib/rate-limit.ts: both applications share the counters. */
+/** Counts the attempts in the database: a restart does not reset them, and several servers share them. */
 @Service
 public class RateLimiter {
 
@@ -21,6 +21,10 @@ public class RateLimiter {
         // Each demo creates a temporary account in the database.
         DEMO_IP("demo-ip", 20, Duration.ofHours(1)),
         DEMO_TOTAL("demo-total", 500, Duration.ofHours(24)),
+        RESET_IP("reset-ip", 20, Duration.ofHours(1)),
+        RESET_EMAIL("reset-email", 3, Duration.ofHours(1)),
+        // Per user: keeps the database from being filled with files.
+        CV_UPLOAD("cv-upload", 50, Duration.ofHours(24)),
         DATA_EXPORT("data-export", 10, Duration.ofHours(1)),
         DELETE_ACCOUNT("delete-account", 10, Duration.ofMinutes(15));
 
@@ -63,6 +67,13 @@ public class RateLimiter {
     public void forgiveLogin(String email, String ip) {
         repository.deleteByKey(keyFor(Limit.LOGIN_EMAIL_IP, pair(email, ip)));
         repository.giveBack(List.of(keyFor(Limit.LOGIN_IP, ip), keyFor(Limit.LOGIN_EMAIL, email)));
+    }
+
+    /** After a new password, the user can sign in at once. */
+    @Transactional
+    public void clearLogin(String email, String ip) {
+        repository.deleteByKey(keyFor(Limit.LOGIN_EMAIL, email));
+        repository.deleteByKey(keyFor(Limit.LOGIN_EMAIL_IP, pair(email, ip)));
     }
 
     private String pair(String email, String ip) {

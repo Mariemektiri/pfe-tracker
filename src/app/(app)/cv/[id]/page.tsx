@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
-import { getCvVersion } from "@/lib/data/cv-versions";
+import { getCvVersion } from "@/lib/data/cvs";
 import { readIds } from "@/lib/page-params";
 import { requireUser } from "@/lib/session";
 import { CvForm } from "../cv-form";
@@ -9,9 +9,9 @@ import { CvForm } from "../cv-form";
 export const metadata: Metadata = { title: "Modifier le CV | PFE Tracker" };
 
 export default async function EditCvPage({ params }: PageProps<"/cv/[id]">) {
-  const user = await requireUser();
+  await requireUser();
   const { id } = await readIds(params);
-  const cv = await getCvVersion(user.id, id);
+  const cv = await getCvVersion(id);
   if (!cv) notFound();
 
   const { name, content, updatedAt } = cv;

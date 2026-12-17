@@ -4,7 +4,6 @@ import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { iconButton } from "@/components/ui";
-import { getUserSettings } from "@/lib/data/users";
 import { requireUser } from "@/lib/session";
 import { AppNav } from "./app-nav";
 import { DemoBanner } from "./demo-banner";
@@ -55,33 +54,29 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   );
 }
 
-async function loadSettings() {
+async function loadUser() {
   try {
-    const user = await requireUser();
-    return await getUserSettings(user.id);
+    return await requireUser();
   } catch (error) {
     unstable_rethrow(error); // Laisse passer la redirection vers /login.
     // Une erreur ici échapperait à error.tsx, qui ne couvre pas ce fichier. Si la
-    // base est en panne, c'est la page elle-même qui l'affiche.
+    // panne vient de l'API, c'est la page elle-même qui l'affiche.
     console.error(error);
     return null;
   }
 }
 
 async function AccountSetup() {
-  const settings = await loadSettings();
-  if (!settings) return null;
+  const user = await loadUser();
+  if (!user) return null;
   return (
     <>
-      {!settings.timeZone && <DetectTimeZone />}
-      {settings.demoExpiresAt ? (
-        <DemoBanner
-          expiresAt={settings.demoExpiresAt}
-          timeZone={settings.timeZone}
-        />
+      {!user.timeZone && <DetectTimeZone />}
+      {user.demoExpiresAt ? (
+        <DemoBanner expiresAt={user.demoExpiresAt} timeZone={user.timeZone} />
       ) : (
-        !settings.emailVerified &&
-        settings.emailReminders && <VerifyEmailBanner email={settings.email} />
+        !user.emailVerified &&
+        user.emailReminders && <VerifyEmailBanner email={user.email} />
       )}
     </>
   );

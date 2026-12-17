@@ -10,8 +10,7 @@ import java.util.stream.Stream;
 
 /**
  * The second protection against invented experience, after the prompt: the AI must prove what it says
- * about the CV with exact extracts, and the code checks that they exist. Same rules as
- * findUnknownQuotes in src/lib/cv-analysis-result.ts.
+ * about the CV with exact extracts, and the code checks that they exist.
  */
 public final class CvQuotes {
 

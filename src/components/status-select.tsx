@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { ApplicationStatus } from "@/lib/types";
 import { STATUSES } from "@/lib/application-status";
 import { field } from "./ui";
 

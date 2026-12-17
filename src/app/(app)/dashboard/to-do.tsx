@@ -2,16 +2,11 @@ import { CalendarDays, ChevronRight, Send } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { card, mutedText, textLink } from "@/components/ui";
-import type { ApplicationSummary } from "@/lib/data/applications";
-import type { listUserInterviews } from "@/lib/data/interviews";
 import { formatDay, formatShortDateTime } from "@/lib/dates";
+import type { ApplicationSummary, InterviewWithApplication } from "@/lib/types";
 
 const MAX_FOLLOW_UPS = 3;
 const MAX_INTERVIEWS = 3;
-
-type Interview = Awaited<
-  ReturnType<typeof listUserInterviews>
->["upcoming"][number];
 
 export function ToDo({
   applications,
@@ -19,7 +14,7 @@ export function ToDo({
   timeZone,
 }: {
   applications: ApplicationSummary[];
-  interviews: Interview[];
+  interviews: InterviewWithApplication[];
   timeZone: string;
 }) {
   const followUps = applications

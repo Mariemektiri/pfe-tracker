@@ -37,7 +37,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Asks Claude to compare a CV with an offer. Sends exactly the same request as src/lib/cv-analysis.ts.
+ * Asks Claude to compare a CV with an offer.
  * Neither the CV, the offer nor the answer is ever written to the log.
  */
 @Component

@@ -10,6 +10,20 @@ import org.springframework.data.repository.Repository;
 
 public interface SentCvRepository extends Repository<SentCv, String> {
 
+    /** The last three values are null when the application has only a link. */
+    record ApplicationCv(
+            String id, String company, String position, String cvUrl, String fileName, Integer size, Instant addedAt) {
+    }
+
+    @Query("""
+            select new com.pfetracker.repository.SentCvRepository$ApplicationCv(
+              a.id, a.company, a.position, a.cvUrl, s.fileName, s.size, s.addedAt)
+            from Application a left join SentCv s on s.applicationId = a.id
+            where a.userId = :userId and (s.applicationId is not null or a.cvUrl is not null)
+            order by a.createdAt desc, a.id asc
+            """)
+    List<ApplicationCv> findApplicationsWithCv(String userId);
+
     /** The only query that reads the PDF. */
     @Query("""
             select s from SentCv s, Application a

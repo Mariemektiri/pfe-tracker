@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A one-page text PDF, without a library. Same bytes as src/lib/demo-pdf.ts. */
+/** A one-page text PDF, without a library. */
 final class DemoPdf {
 
     private static final int[] SIZE_BY_LEVEL = {11, 20, 14, 12};

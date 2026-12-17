@@ -7,7 +7,7 @@ import jakarta.persistence.PreUpdate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
-/** Creation and update dates. Prisma wrote "updatedAt" itself, so Java must do it too. */
+/** Creation and update dates. Written by Java: the database does not do it. */
 @MappedSuperclass
 public abstract class Timestamped {
 

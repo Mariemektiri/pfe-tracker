@@ -1,50 +1,38 @@
 "use server";
 
-import { AuthError, CredentialsSignin } from "next-auth";
-import { headers } from "next/headers";
-import { after } from "next/server";
-import { signIn } from "@/auth";
-import { Prisma } from "@/generated/prisma/client";
-import { hashPassword } from "@/lib/password";
-import { prisma } from "@/lib/prisma";
-import { consume, getClientIp } from "@/lib/rate-limit";
+import { redirect } from "next/navigation";
+import { callApi } from "@/lib/api";
+import { errorText } from "@/lib/save";
 import { internalPathSchema, registerSchema } from "@/lib/schemas";
-import { sendVerificationEmail } from "@/lib/verify-email";
+import { openSession } from "@/lib/session";
 
 export type FormState = { error: string } | null;
 
-function safeRedirect(value: FormDataEntryValue | null) {
-  const parsed = internalPathSchema.safeParse(value);
-  return parsed.success ? parsed.data : "/dashboard";
-}
-
-async function signInWithPassword(formData: FormData): Promise<FormState> {
+async function openSessionWith(
+  path: "/api/auth/login" | "/api/auth/register",
+  json: object,
+  callbackUrl: FormDataEntryValue | null,
+): Promise<FormState> {
   try {
-    await signIn("credentials", {
-      email: formData.get("email"),
-      password: formData.get("password"),
-      redirectTo: safeRedirect(formData.get("callbackUrl")),
-    });
-    return null;
+    await openSession(await callApi(path, { method: "POST", json }));
   } catch (error) {
-    if (
-      error instanceof CredentialsSignin &&
-      error.code === "too_many_attempts"
-    ) {
-      return {
-        error:
-          "Trop de tentatives. Réessayez dans 15 minutes, ou choisissez un nouveau mot de passe.",
-      };
-    }
-    if (error instanceof AuthError && error.type === "CredentialsSignin") {
-      return { error: "E-mail ou mot de passe incorrect." };
-    }
-    throw error; // Une connexion réussie passe ici : `redirect` lève une exception.
+    return {
+      error: errorText(error, {
+        // Adresse mal écrite : même réponse que pour une adresse inconnue.
+        INVALID_INPUT: "E-mail ou mot de passe incorrect.",
+      }),
+    };
   }
+  const target = internalPathSchema.safeParse(callbackUrl);
+  redirect(target.success ? target.data : "/dashboard");
 }
 
 export async function login(_state: FormState, formData: FormData) {
-  return signInWithPassword(formData);
+  const json = {
+    email: formData.get("email"),
+    password: formData.get("password"),
+  };
+  return openSessionWith("/api/auth/login", json, formData.get("callbackUrl"));
 }
 
 export async function register(
@@ -57,34 +45,9 @@ export async function register(
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-
-  if (!(await consume("register-ip", getClientIp(await headers())))) {
-    return {
-      error: "Trop d'inscriptions depuis ce réseau. Réessayez dans une heure.",
-    };
-  }
-
-  const { name, email, password } = parsed.data;
-  try {
-    const user = await prisma.user.create({
-      data: { name, email, passwordHash: await hashPassword(password) },
-    });
-    // Après la réponse : une panne d'envoi ne bloque pas l'inscription.
-    after(() => sendVerificationEmail(user.id));
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      return { error: "Un compte existe déjà avec cette adresse e-mail." };
-    }
-    throw error;
-  }
-  return signInWithPassword(formData);
-}
-
-export async function loginWithGoogle(formData: FormData) {
-  await signIn("google", {
-    redirectTo: safeRedirect(formData.get("callbackUrl")),
-  });
+  return openSessionWith(
+    "/api/auth/register",
+    parsed.data,
+    formData.get("callbackUrl"),
+  );
 }

@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The rules of src/lib/schemas.ts that Java has no annotation for. Null is
+/** The rules that Java has no annotation for. Null is
  * accepted by the optional ones: @NotNull checks it. */
 final class Validators {
 

@@ -2,6 +2,7 @@ package com.pfetracker.reminder;
 
 import com.pfetracker.entity.InterviewMode;
 import com.pfetracker.entity.InterviewType;
+import com.pfetracker.mail.Email;
 import com.pfetracker.repository.ReminderRepository.FollowUp;
 import com.pfetracker.repository.ReminderRepository.PlannedInterview;
 import com.pfetracker.service.UserTime;
@@ -13,8 +14,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.web.util.HtmlUtils;
 
-/** Same text as src/lib/reminder-email.ts. */
-record ReminderEmail(String subject, String text, String html) {
+/** Text of the daily reminder. */
+final class ReminderEmail {
 
     private static final DateTimeFormatter LONG_DAY = DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.FRENCH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -25,7 +26,10 @@ record ReminderEmail(String subject, String text, String html) {
     private record Item(String url, String title, List<String> details) {
     }
 
-    static ReminderEmail of(Reminder reminder, String appUrl) {
+    private ReminderEmail() {
+    }
+
+    static Email of(Reminder reminder, String appUrl) {
         List<Section> sections = Stream.of(
                         new Section("Relances à faire aujourd'hui",
                                 reminder.followUpsToday().stream().map(f -> item(f, false, appUrl)).toList()),
@@ -36,7 +40,9 @@ record ReminderEmail(String subject, String text, String html) {
                 .filter(section -> !section.items().isEmpty()).toList();
         String name = reminder.user().name();
         String greeting = name == null || name.isEmpty() ? "Bonjour," : "Bonjour " + name + ",";
-        return new ReminderEmail(subject(reminder), text(greeting, sections, appUrl), html(greeting, sections, appUrl));
+        return new Email(
+                reminder.user().email(), subject(reminder),
+                text(greeting, sections, appUrl), html(greeting, sections, appUrl));
     }
 
     private static Item item(FollowUp followUp, boolean late, String appUrl) {

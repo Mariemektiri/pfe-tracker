@@ -1,6 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { SESSION_EXPIRED } from "@/lib/session-expired";
-import type { ActionResult } from "./actions";
+import type { ActionResult } from "@/lib/save";
 
 // Transforme une panne (réseau, serveur, session expirée) en message affichable.
 export async function runAction(

@@ -88,8 +88,8 @@ class AuthTest extends HttpTest {
     }
 
     @Test
-    void acceptsPasswordsHashedByTheNextJsApplication() throws Exception {
-        // Produced by src/lib/password.ts (bcryptjs) for "Mot de passe été 1".
+    void acceptsPasswordsHashedByTheFormerBackend() throws Exception {
+        // Produced by the former backend (bcryptjs) for "Mot de passe été 1".
         User user = new User(newEmail());
         user.setPasswordHash("$2b$12$SVMWpB6koFpYRLvi.b6qa.wqYyB1ImUS0qfbJnzc9TIxpTnDUzobe");
         users.save(user);
@@ -134,8 +134,8 @@ class AuthTest extends HttpTest {
     }
 
     @Test
-    void sharesItsCountersWithTheNextJsApplication() {
-        // Keys produced by src/lib/rate-limit.ts with the same secret.
+    void keepsTheKeysOfTheFormerBackend() {
+        // Keys produced by the former backend with the same secret.
         assertThat(List.of(
                         rateLimiter.keyFor(Limit.LOGIN_EMAIL, "é\"<a@example.com"),
                         rateLimiter.keyFor(Limit.LOGIN_EMAIL_IP, "[\"a@example.com\",\"1.2.3.4\"]")))

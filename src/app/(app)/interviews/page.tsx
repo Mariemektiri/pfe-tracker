@@ -4,8 +4,8 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { card } from "@/components/ui";
 import { listUserInterviews } from "@/lib/data/interviews";
-import { getTimeZone } from "@/lib/data/users";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
+import type { InterviewWithApplication } from "@/lib/types";
 import { InterviewItem } from "./interview-item";
 
 export const metadata: Metadata = {
@@ -13,10 +13,10 @@ export const metadata: Metadata = {
 };
 
 export default async function InterviewsPage() {
-  const user = await requireUser();
+  await requireUser();
   const [{ upcoming, past }, timeZone] = await Promise.all([
-    listUserInterviews(user.id),
-    getTimeZone(user.id),
+    listUserInterviews(),
+    getTimeZone(),
   ]);
 
   return (
@@ -45,7 +45,7 @@ function InterviewList({
   interviews,
   timeZone,
 }: {
-  interviews: Awaited<ReturnType<typeof listUserInterviews>>["past"];
+  interviews: InterviewWithApplication[];
   timeZone: string;
 }) {
   return (

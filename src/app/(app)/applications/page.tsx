@@ -6,10 +6,9 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { card, mutedText, primaryButton } from "@/components/ui";
 import { listApplications } from "@/lib/data/applications";
-import { getTimeZone } from "@/lib/data/users";
 import { dayIn, formatDay } from "@/lib/dates";
 import { applicationFiltersSchema } from "@/lib/schemas";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { ListFilters } from "./list-filters";
 
 export const metadata: Metadata = { title: "Candidatures | PFE Tracker" };
@@ -17,12 +16,12 @@ export const metadata: Metadata = { title: "Candidatures | PFE Tracker" };
 export default async function ApplicationsPage({
   searchParams,
 }: PageProps<"/applications">) {
-  const user = await requireUser();
+  await requireUser();
   // Une adresse modifiée à la main peut être invalide : on affiche alors tout.
   const parsed = applicationFiltersSchema.safeParse(await searchParams);
   const filters = parsed.success ? parsed.data : {};
-  const applications = await listApplications(user.id, filters);
-  const timeZone = await getTimeZone(user.id);
+  const applications = await listApplications(filters);
+  const timeZone = await getTimeZone();
   const isFiltered = Boolean(
     filters.q || filters.status || filters.followUpDue === "true",
   );

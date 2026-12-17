@@ -23,6 +23,39 @@ public interface UserRepository extends Repository<User, String> {
     @Query("update User u set u.sessionVersion = u.sessionVersion + 1, u.updatedAt = :now where u.id = :id")
     int endAllSessions(String id, Instant now);
 
+    /** Returns 0 if an e-mail was sent after {@code limit}, or if the address is already confirmed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update User u set u.verificationSentAt = :now, u.updatedAt = :now
+            where u.id = :id and u.emailVerified is null
+              and (u.verificationSentAt is null or u.verificationSentAt < :limit)
+            """)
+    int reserveVerification(String id, Instant now, Instant limit);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update User u set u.verificationSentAt = null where u.id = :id")
+    int releaseVerification(String id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update User u set u.emailVerified = :now, u.updatedAt = :now
+            where u.id = :id and u.email = :email and u.emailVerified is null
+            """)
+    int confirmEmail(String id, String email, Instant now);
+
+    /** Signs out every device. The link received by e-mail also proves that the address is right. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update User u set u.passwordHash = :passwordHash, u.sessionVersion = u.sessionVersion + 1,
+              u.emailVerified = coalesce(u.emailVerified, :now), u.updatedAt = :now
+            where u.id = :id and u.sessionVersion = :sessionVersion
+            """)
+    int changePassword(String id, int sessionVersion, String passwordHash, Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update User u set u.timeZone = :timeZone, u.updatedAt = :now where u.id = :id and u.timeZone is null")
+    int setTimeZoneIfAbsent(String id, String timeZone, Instant now);
+
     /** The database deletes the user's other rows (ON DELETE CASCADE). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from User u where u.id = :id")

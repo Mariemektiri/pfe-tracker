@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { mutedText, textLink } from "@/components/ui";
-import type { Interview } from "@/generated/prisma/client";
+import type { Interview } from "@/lib/types";
 import {
   INTERVIEW_MODE_LABELS,
   INTERVIEW_TYPE_LABELS,

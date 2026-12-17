@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { getInterview } from "@/lib/data/interviews";
-import { getTimeZone } from "@/lib/data/users";
 import { toDateTimeInput } from "@/lib/dates";
 import { readIds } from "@/lib/page-params";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { InterviewForm } from "../../interview-form";
 
 export const metadata: Metadata = {
@@ -15,11 +14,11 @@ export const metadata: Metadata = {
 export default async function EditInterviewPage({
   params,
 }: PageProps<"/interviews/[id]/edit">) {
-  const user = await requireUser();
+  await requireUser();
   const { id } = await readIds(params);
-  const interview = await getInterview(user.id, id);
+  const interview = await getInterview(id);
   if (!interview) notFound();
-  const timeZone = await getTimeZone(user.id);
+  const timeZone = await getTimeZone();
 
   const { application, date, type, mode, location, notes, updatedAt } =
     interview;

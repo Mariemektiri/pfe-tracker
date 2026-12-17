@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,15 @@ class ReminderTest extends HttpTest {
     void nobodyElse() throws Exception {
         jdbc.update("delete from \"User\"");
         mailServer.purgeEmailFromAllMailboxes();
+    }
+
+    /** Another test may have just signed someone up: the confirmation e-mail can still arrive here. */
+    private MimeMessage[] receivedReminders() throws Exception {
+        List<MimeMessage> reminders = new ArrayList<>();
+        for (MimeMessage message : mailServer.getReceivedMessages()) {
+            if (message.getHeader("Resend-Idempotency-Key") != null) reminders.add(message);
+        }
+        return reminders.toArray(MimeMessage[]::new);
     }
 
     private String user(String timeZone) {
@@ -124,7 +134,7 @@ class ReminderTest extends HttpTest {
         service.sendDue();
         service.sendDue();
 
-        MimeMessage[] received = mailServer.getReceivedMessages();
+        MimeMessage[] received = receivedReminders();
         assertThat(received).hasSize(1);
         assertThat(received[0].getSubject()).isEqualTo("1 relance en retard");
         assertThat(received[0].getFrom()[0].toString()).isEqualTo("PFE Tracker <rappels@example.com>");
@@ -150,7 +160,7 @@ class ReminderTest extends HttpTest {
 
         service.sendDue();
 
-        assertThat(mailServer.getReceivedMessages()).hasSize(1);
+        assertThat(receivedReminders()).hasSize(1);
         assertThat(jdbc.queryForList("select \"userId\" from \"SentReminder\"", String.class)).containsExactly(lea);
     }
 }

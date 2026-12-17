@@ -5,7 +5,7 @@ import static java.util.Objects.requireNonNull;
 import java.util.List;
 
 /**
- * JSON stored in "CvAnalysis"."result". Same format as src/lib/cv-analysis-result.ts. An answer of the
+ * JSON stored in "CvAnalysis"."result". An answer of the
  * AI in which a required field is missing cannot become such an object.
  */
 public record CvAnalysisResult(

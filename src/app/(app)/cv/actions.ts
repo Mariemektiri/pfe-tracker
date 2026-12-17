@@ -1,56 +1,32 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import {
-  createCvVersion,
-  deleteCvVersion,
-  updateCvVersion,
-} from "@/lib/data/cv-versions";
-import {
-  type CvVersionCreate,
-  cvVersionCreateSchema,
-  idSchema,
-} from "@/lib/schemas";
-import { requireUser } from "@/lib/session";
-import type { ActionResult } from "../applications/actions";
+import { apiPath } from "@/lib/api";
+import { type ActionResult, save } from "@/lib/save";
+import type { CvVersionInput } from "@/lib/schemas";
 
-const INVALID: ActionResult = { ok: false, error: "Données invalides." };
-const NOT_FOUND: ActionResult = { ok: false, error: "Ce CV n'existe plus." };
-
-function saved(id: string): ActionResult {
-  revalidatePath("/", "layout");
-  return { ok: true, id };
-}
+const GONE = { NOT_FOUND: "Ce CV n'existe plus." };
 
 export async function createCvAction(
-  input: CvVersionCreate,
+  input: CvVersionInput,
 ): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsed = cvVersionCreateSchema.safeParse(input);
-  if (!parsed.success) return INVALID;
-
-  const cv = await createCvVersion(userId, parsed.data);
-  return saved(cv.id);
+  return save(() => "/api/cv-versions", { method: "POST", json: input });
 }
 
 export async function updateCvAction(
   id: string,
-  input: CvVersionCreate,
+  input: CvVersionInput,
 ): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsedId = idSchema.safeParse(id);
-  const parsed = cvVersionCreateSchema.safeParse(input);
-  if (!parsedId.success || !parsed.success) return INVALID;
-
-  const cv = await updateCvVersion(userId, parsedId.data, parsed.data);
-  return cv ? saved(cv.id) : NOT_FOUND;
+  return save(
+    () => apiPath`/api/cv-versions/${id}`,
+    { method: "PATCH", json: input },
+    GONE,
+  );
 }
 
 export async function deleteCvAction(id: string): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsedId = idSchema.safeParse(id);
-  if (!parsedId.success) return INVALID;
-
-  const deleted = await deleteCvVersion(userId, parsedId.data);
-  return deleted ? saved(parsedId.data) : NOT_FOUND;
+  return save(
+    () => apiPath`/api/cv-versions/${id}`,
+    { method: "DELETE" },
+    GONE,
+  );
 }

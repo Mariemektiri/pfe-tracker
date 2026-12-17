@@ -4,16 +4,21 @@ import com.pfetracker.demo.DemoService;
 import com.pfetracker.dto.request.DemoRequest;
 import com.pfetracker.dto.request.LoginRequest;
 import com.pfetracker.dto.request.RegisterRequest;
+import com.pfetracker.dto.response.ProvidersResponse;
 import com.pfetracker.dto.response.SessionResponse;
 import com.pfetracker.entity.User;
 import com.pfetracker.security.AuthCookies;
 import com.pfetracker.security.ClientIp;
 import com.pfetracker.service.ApiException;
 import com.pfetracker.service.AuthService;
+import com.pfetracker.service.EmailLinkService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,19 +34,36 @@ class AuthController {
     private final AuthCookies cookies;
     private final ClientIp clientIp;
     private final DemoService demos;
+    private final EmailLinkService emailLinks;
+    private final boolean google;
 
-    AuthController(AuthService auth, AuthCookies cookies, ClientIp clientIp, DemoService demos) {
+    AuthController(
+            AuthService auth,
+            AuthCookies cookies,
+            ClientIp clientIp,
+            DemoService demos,
+            EmailLinkService emailLinks,
+            ObjectProvider<ClientRegistrationRepository> google) {
         this.auth = auth;
         this.cookies = cookies;
         this.clientIp = clientIp;
         this.demos = demos;
+        this.emailLinks = emailLinks;
+        this.google = google.getIfAvailable() != null;
+    }
+
+    @GetMapping("/providers")
+    ProvidersResponse providers() {
+        return new ProvidersResponse(google);
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     SessionResponse register(
             @Valid @RequestBody RegisterRequest body, HttpServletRequest request, HttpServletResponse response) {
-        return open(auth.register(body, clientIp.of(request)), response);
+        User user = auth.register(body, clientIp.of(request));
+        emailLinks.sendVerificationLater(user.getId());
+        return open(user, response);
     }
 
     @PostMapping("/login")

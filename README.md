@@ -58,91 +58,102 @@ This sample was written by hand for the demo. It shows how an analysis is presen
 ```mermaid
 flowchart TB
     browser["Browser"]
-    cron["Vercel Cron<br/>every hour"]
 
-    subgraph app["Next.js on Vercel"]
-        proxy["Proxy<br/>blocks visitors who are not signed in"]
-        entry["Pages, Server Actions and API routes<br/>check the session, validate input with Zod"]
-        reminders["Reminder route<br/>protected by a secret"]
-        data["Data layer<br/>every user query is filtered by owner"]
+    subgraph next["Next.js on Vercel"]
+        proxy["Proxy<br/>renews the session, sends visitors to the login page"]
+        pages["Pages and Server Actions"]
+        relay["Relay for /api/*<br/>calls made by the browser"]
+    end
+
+    subgraph api["Spring Boot API"]
+        security["Security<br/>checks the session on each request"]
+        services["Services<br/>business rules, queries filtered by owner"]
+        jobs["Hourly jobs<br/>reminders and cleanup"]
     end
 
     db[("PostgreSQL on Neon")]
     claude["Claude API<br/>CV analysis"]
-    resend["Resend<br/>emails"]
+    mail["Resend (SMTP)<br/>emails"]
 
-    browser --> proxy --> entry --> data
-    cron --> reminders --> data
-    data -->|Prisma| db
-    entry --> claude
-    entry --> resend
-    reminders --> resend
+    browser --> proxy
+    proxy --> pages --> security
+    proxy --> relay --> security
+    security --> services --> db
+    jobs --> db
+    jobs --> mail
+    services --> claude
+    services --> mail
 ```
 
-A user's access is checked at three levels: the proxy, the page or route, and the database query itself. Asking for someone else's application returns a 404, as if it did not exist.
+The browser only talks to Next.js, which passes the requests and the session cookies on to the API. The cookies therefore belong to the site itself, and the API holds every secret: database, Google, emails and AI.
+
+Next.js sends visitors who are not signed in to the login page, but the API makes the decisions: it checks the session on each request, and every query is filtered by owner. Asking for someone else's application returns a 404, as if it did not exist.
 
 ## Tech stack
 
 | Area | Tools |
 |---|---|
-| App | Next.js 16 (App Router), React 19, TypeScript |
-| Interface | Tailwind CSS 4, React Hook Form, dnd-kit |
-| Data | PostgreSQL, Prisma 7, Zod |
-| Authentication | Auth.js: email and password (bcrypt), or Google |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, React Hook Form, Zod, dnd-kit |
+| API | Spring Boot 4.1, Java 17, Spring Security, Hibernate, Bucket4j |
+| Data | PostgreSQL, Flyway |
+| Authentication | Email and password (bcrypt) or Google, with JWTs in `HttpOnly` cookies |
 | External services | Claude API (AI analysis), Resend (emails) |
-| Tests | Vitest, Playwright, Node.js test runner |
-| CI and hosting | GitHub Actions, Vercel, Neon |
+| Tests | JUnit and Testcontainers, Vitest, Playwright, Node.js test runner |
+| CI and hosting | GitHub Actions, Docker, Vercel (site), Render (API, not online yet), Neon (database) |
 
 ## Run it locally
 
-You need Node.js 22 (22.12 or later).
+You need Node.js 22 (22.12 or later), JDK 17 or later, and Docker.
 
-1. Clone the repository and install the dependencies.
+1. Clone the repository.
 
    ```bash
    git clone https://github.com/Mariemektiri/pfe-tracker.git
    cd pfe-tracker
+   ```
+
+2. Start the database and the API, and keep this terminal open. The API creates the tables.
+
+   ```bash
+   cd backend
+   docker compose up -d
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+   ```
+
+   In Windows PowerShell, the last line is `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`.
+
+3. In a second terminal, at the root of the project, start the site.
+
+   ```bash
    npm install
    cp .env.example .env
-   ```
-
-2. Start a local PostgreSQL database, and keep this terminal open. You can skip this step if you already have a database.
-
-   ```bash
-   npx prisma dev -P 51217 --shadow-db-port 51218
-   ```
-
-3. Fill in `.env`:
-
-   | Variable | Value |
-   |---|---|
-   | `DATABASE_URL`, `DIRECT_URL` | The `postgres://` address shown in step 2, or your own database |
-   | `SHADOW_DATABASE_URL` | The same address with port 51218. Leave it empty if you skipped step 2. |
-   | `AUTH_SECRET` | A random value: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-
-   Google sign-in, emails and the AI analysis are optional. Without their keys, the rest of the app still works.
-
-4. In a second terminal, create the tables and start the app.
-
-   ```bash
-   npm run db:deploy
    npm run dev
    ```
 
-Open <http://localhost:3000>. The demo button works locally too.
+Open <http://localhost:3000>. The demo button works locally too, and the emails arrive in a fake mailbox on <http://localhost:8025>. Use Chrome or Firefox: Safari may refuse the session cookies on `http://localhost`.
+
+Google sign-in and the AI analysis need keys, given to the API: see [backend/README.md](backend/README.md). Without them, the rest of the app still works.
 
 ### Tests
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Validation, statistics, access control and dates. No database needed. |
-| `npm run test:security` | Sign-in and data isolation between users. The app must be running on port 3000. |
-| `npm run test:e2e` | Full journeys in a browser. Run `npm run build` first, and `npx playwright install chromium` the first time. |
+| `./mvnw verify`, in `backend` | The API: rules, access control, login, emails, AI analysis with a fake Claude. Needs Docker. |
+| `npm test` | Form validation, dates and the API client. Nothing to start. |
+| `npm run test:security` | Sign-in and data isolation between users, through the site. The API and the site must be running, the site on port 3000. |
+| `npm run test:e2e` | Full journeys in a browser. The API must be running. Run `npm run build` first, and `npx playwright install chromium` the first time. |
 
-The last two write to the database in `DATABASE_URL`, so never run them against production. GitHub Actions runs all of them, plus linting, type checks and the build, on every push.
+The last two write to the database of the API, so never run them against production.
+
+On every push, [GitHub Actions](.github/workflows/ci.yml) runs two jobs:
+
+- **Backend:** the JUnit tests, with a real PostgreSQL started by Testcontainers.
+- **Frontend:** linting, type checks, unit tests and the build. Then it builds the Docker image of the API and runs the last two commands against it.
 
 ## Documentation
 
 - [DESIGN.md](docs/DESIGN.md): data model, pages, API routes and the reasons behind each choice
 - [SECURITY.md](docs/SECURITY.md): each security measure, why it is there, and what is not covered
-- [DEPLOYMENT.md](docs/DEPLOYMENT.md): how to deploy on Vercel and Neon, with every environment variable
+- [DEPLOYMENT.md](docs/DEPLOYMENT.md): how to deploy the API and the site, with every environment variable
+- [backend/README.md](backend/README.md): the Spring Boot API, its routes and its layers
+- [MIGRATION.md](docs/MIGRATION.md): how the backend moved from Next.js to Spring Boot

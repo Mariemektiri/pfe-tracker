@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,7 +46,7 @@ public abstract class HttpTest {
         return "user" + COUNTER.incrementAndGet() + "@example.com";
     }
 
-    protected MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
+    protected MockHttpServletResponse send(RequestBuilder request) throws Exception {
         return mvc.perform(request).andReturn().getResponse();
     }
 

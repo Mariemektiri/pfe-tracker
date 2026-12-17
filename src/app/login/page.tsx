@@ -4,11 +4,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { errorText, secondaryButton, textLink } from "@/components/ui";
-import { isGoogleConfigured } from "@/lib/google";
+import { isGoogleConfigured } from "@/lib/data/account";
 import { loginParamsSchema } from "@/lib/schemas";
 import { getSessionUser } from "@/lib/session";
 import { DemoButton } from "../demo-button";
-import { loginWithGoogle } from "./actions";
 import { AuthForm } from "./auth-form";
 
 export const metadata: Metadata = { title: "Connexion | PFE Tracker" };
@@ -38,6 +37,7 @@ async function LoginPanel({
   // Ici et pas dans le proxy : lui ne sait pas si la session a été coupée, et
   // renverrait sans fin vers le tableau de bord.
   if (await getSessionUser()) redirect("/dashboard");
+  const hasGoogle = await isGoogleConfigured();
 
   const { mode, callbackUrl, error, reset } = loginParamsSchema.parse(
     await searchParams,
@@ -70,9 +70,12 @@ async function LoginPanel({
       <p className="flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         ou
       </p>
-      {isGoogleConfigured() && (
-        <form action={loginWithGoogle}>
-          <input type="hidden" name="callbackUrl" value={callbackUrl} />
+      {hasGoogle && (
+        // Navigation complète, vers l'API puis vers Google.
+        <form action="/api/auth/signin/google">
+          {callbackUrl && (
+            <input type="hidden" name="callbackUrl" value={callbackUrl} />
+          )}
           <button className={`w-full ${secondaryButton}`}>
             Continuer avec Google
           </button>
