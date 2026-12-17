@@ -6,7 +6,7 @@ A web app that helps engineering students run their search for a final-year inte
 
 No sign-up and no password. Click **« Essayer la démo sans compte »** ("Try the demo without an account") on the home page. You get your own private workspace filled with fictional data, deleted after 24 hours.
 
-> **Two versions.** This branch contains the current version, with a Spring Boot API. It is finished and tested, but not online yet: the live demo still runs the first version, whose backend was written in Next.js (branch [`main`](https://github.com/Mariemektiri/pfe-tracker/tree/main)). To try this one, [run it locally](#run-it-locally).
+> **Two versions.** This branch contains the current version, with a Spring Boot API. It is finished and tested, but not online yet: the live demo still runs the first version, whose backend was written in Next.js ([see its code](https://github.com/Mariemektiri/pfe-tracker/tree/1038408)). To try this one, [run it locally](#run-it-locally).
 
 The interface and the detailed documentation are in French.
 
