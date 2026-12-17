@@ -2,9 +2,11 @@
 
 A web app that helps engineering students run their search for a final-year internship (*projet de fin d'études*, or PFE): applications, follow-ups, interviews and CV versions in one place.
 
-**Live app:** _link coming soon_ <!-- TODO: replace with the Vercel URL -->
+**Live demo:** <https://pfe-tracker.vercel.app>
 
-**Demo account:** no sign-up and no password. Click **« Essayer la démo sans compte »** ("Try the demo without an account") on the home page. You get your own private workspace filled with fictional data, deleted after 24 hours.
+No sign-up and no password. Click **« Essayer la démo sans compte »** ("Try the demo without an account") on the home page. You get your own private workspace filled with fictional data, deleted after 24 hours.
+
+> **Two versions.** This branch contains the current version, with a Spring Boot API. It is finished and tested, but not online yet: the live demo still runs the first version, whose backend was written in Next.js (branch [`main`](https://github.com/Mariemektiri/pfe-tracker/tree/main)). To try this one, [run it locally](#run-it-locally).
 
 The interface and the detailed documentation are in French.
 
@@ -55,6 +57,8 @@ This sample was written by hand for the demo. It shows how an analysis is presen
 
 ## Architecture
 
+The diagram shows the architecture planned for production. Today, the API runs locally and in the automated tests.
+
 ```mermaid
 flowchart TB
     browser["Browser"]
@@ -89,6 +93,14 @@ The browser only talks to Next.js, which passes the requests and the session coo
 
 Next.js sends visitors who are not signed in to the login page, but the API makes the decisions: it checks the session on each request, and every query is filtered by owner. Asking for someone else's application returns a 404, as if it did not exist.
 
+## Design choices
+
+- **A separate API.** Next.js displays the pages, and Spring Boot holds all the rules and the only access to the database. Each side can be tested and updated on its own. *The cost:* a second service to host, and one more network call for each page.
+- **Centralized security.** Sessions, access rights, input validation and rate limits are all in the API. Every route is private unless it is on a short public list, and tests read the list of routes in Spring, so a new one cannot be forgotten. *The cost:* the API reads the user in the database on each request, which makes signing out immediate on every device.
+- **Asynchronous AI analysis.** Claude can take almost three minutes, too long for one web request. The API answers at once with a job, two background threads do the work, and the page asks for the status every 3 seconds. You can leave the page: the result appears in the application. *The cost:* a table of jobs, and a rule for those interrupted by a restart, which fail after 10 minutes without using up an attempt.
+
+The other choices are explained in [DESIGN.md](docs/DESIGN.md).
+
 ## Tech stack
 
 | Area | Tools |
@@ -99,7 +111,7 @@ Next.js sends visitors who are not signed in to the login page, but the API make
 | Authentication | Email and password (bcrypt) or Google, with JWTs in `HttpOnly` cookies |
 | External services | Claude API (AI analysis), Resend (emails) |
 | Tests | JUnit and Testcontainers, Vitest, Playwright, Node.js test runner |
-| CI and hosting | GitHub Actions, Docker, Vercel (site), Render (API, not online yet), Neon (database) |
+| CI and hosting | GitHub Actions, Docker. Vercel and Neon for the live demo |
 
 ## Run it locally
 
@@ -108,7 +120,7 @@ You need Node.js 22 (22.12 or later), JDK 17 or later, and Docker.
 1. Clone the repository.
 
    ```bash
-   git clone https://github.com/Mariemektiri/pfe-tracker.git
+   git clone -b spring-boot-frontend https://github.com/Mariemektiri/pfe-tracker.git
    cd pfe-tracker
    ```
 
@@ -156,4 +168,3 @@ On every push, [GitHub Actions](.github/workflows/ci.yml) runs two jobs:
 - [SECURITY.md](docs/SECURITY.md): each security measure, why it is there, and what is not covered
 - [DEPLOYMENT.md](docs/DEPLOYMENT.md): how to deploy the API and the site, with every environment variable
 - [backend/README.md](backend/README.md): the Spring Boot API, its routes and its layers
-- [MIGRATION.md](docs/MIGRATION.md): how the backend moved from Next.js to Spring Boot
