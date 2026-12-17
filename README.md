@@ -62,7 +62,7 @@ flowchart TB
     subgraph next["Next.js on Vercel"]
         proxy["Proxy<br/>renews the session, sends visitors to the login page"]
         pages["Pages and Server Actions"]
-        relay["/api/* relay"]
+        relay["Relay for /api/*<br/>calls made by the browser"]
     end
 
     subgraph api["Spring Boot API"]
@@ -99,7 +99,7 @@ Next.js sends visitors who are not signed in to the login page, but the API make
 | Authentication | Email and password (bcrypt) or Google, with JWTs in `HttpOnly` cookies |
 | External services | Claude API (AI analysis), Resend (emails) |
 | Tests | JUnit and Testcontainers, Vitest, Playwright, Node.js test runner |
-| CI and hosting | GitHub Actions, Vercel, Neon. The API is not hosted yet |
+| CI and hosting | GitHub Actions, Docker, Vercel (site), Render (API, not online yet), Neon (database) |
 
 ## Run it locally
 
@@ -143,7 +143,12 @@ Google sign-in and the AI analysis need keys, given to the API: see [backend/REA
 | `npm run test:security` | Sign-in and data isolation between users, through the site. The API and the site must be running, the site on port 3000. |
 | `npm run test:e2e` | Full journeys in a browser. The API must be running. Run `npm run build` first, and `npx playwright install chromium` the first time. |
 
-The last two write to the database of the API, so never run them against production. GitHub Actions runs all of them, plus linting, type checks and the build, on every push.
+The last two write to the database of the API, so never run them against production.
+
+On every push, [GitHub Actions](.github/workflows/ci.yml) runs two jobs:
+
+- **Backend:** the JUnit tests, with a real PostgreSQL started by Testcontainers.
+- **Frontend:** linting, type checks, unit tests and the build. Then it builds the Docker image of the API and runs the last two commands against it.
 
 ## Documentation
 

@@ -15,7 +15,7 @@ Ce document décrit la première version. Les points marqués **À confirmer** s
 | Base | PostgreSQL, hébergé sur Neon | Les données sont relationnelles : un utilisateur a des candidatures, une candidature a des entretiens. |
 | Accès à la base | Hibernate, et Flyway pour les migrations | Hibernate transforme les lignes en objets. Seul Flyway modifie les tables. |
 | Authentification | Spring Security | Mot de passe, Google et jetons signés, sans service supplémentaire. |
-| Hébergement | Vercel pour le site. Pour l'API : Fly.io proposé, pas encore en place | Déploiement direct de Next.js. L'API, elle, doit rester allumée. |
+| Hébergement | Vercel pour le site. Pour l'API : Render, à Francfort, pas encore en place | Déploiement direct de Next.js. L'API, elle, doit rester allumée. |
 
 ## 2. Modèle de données
 

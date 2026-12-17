@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  frontend:
+    name: Frontend, puis les deux ensemble
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -39,11 +40,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
-          cache: maven
       - name: Installer les dépendances
         run: npm ci
       - name: Créer des secrets jetables
@@ -60,13 +56,15 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Les tests suivants passent par Next.js et par la vraie API. Sans clé, elle
-      # n'envoie aucun e-mail et ne dépense aucun crédit IA.
-      - name: Démarrer l'API Java
-        working-directory: backend
+      # Les tests suivants passent par Next.js et par la vraie API, dans l'image Docker
+      # qui sera mise en ligne, avec la mémoire du serveur. Sans clé, elle n'envoie
+      # aucun e-mail et ne dépense aucun crédit IA.
+      - name: Construire l'image de l'API
+        run: docker build --tag pfe-tracker-api backend
+      - name: Démarrer l'API
         run: |
-          sh ./mvnw --batch-mode --quiet -DskipTests package
-          java -jar target/*.jar > ../api.log 2>&1 &
+          docker run --detach --name api --network host --memory 512m --memory-swap 512m \
+            --env DATABASE_JDBC_URL --env AUTH_SECRET --env PROXY_SECRET pfe-tracker-api
           curl --silent --fail --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8090/actuator/health
 
       - name: Tests de sécurité
@@ -80,6 +78,9 @@ jobs:
       - name: Tests de bout en bout
         run: npm run test:e2e
 
+      - name: Lire le journal de l'API en cas d'échec
+        if: failure()
+        run: docker logs api > api.log 2>&1 || true
       - name: Conserver le rapport en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v7
@@ -94,6 +95,7 @@ jobs:
           retention-days: 7
 
   backend:
+    name: Backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

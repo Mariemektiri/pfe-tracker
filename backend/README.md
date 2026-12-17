@@ -19,6 +19,8 @@ The `local` profile provides a development `AUTH_SECRET` and sends the e-mails t
 
 Stop the database with `docker compose down`. Add `-v` to erase its data too.
 
+To run the same image as the server, see [Docker image](#docker-image).
+
 Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in Docker. The rules alone, without Docker: `./mvnw test -Dtest="*ServiceTest,UserTimeTest,CvQuotesTest"`.
 
 | Variable | Default (docker-compose) |
@@ -36,6 +38,21 @@ Run the tests with `./mvnw test`. They start their own temporary PostgreSQL in D
 | `REMINDERS_CRON`, `CLEANUP_CRON` | `0 5 * * * *`: every hour, at five past. `-` turns a job off |
 
 > Never point it at a database whose tables were created by the old version: Spring refuses to start. The correct way to do it is in [section 8 of the migration plan](../docs/MIGRATION.md#8-existing-data).
+
+## Docker image
+
+```bash
+docker build -t pfe-tracker-api .
+docker run --rm -p 8090:8090 -e AUTH_SECRET=a-long-random-value-of-32-characters \
+  -e DATABASE_JDBC_URL=jdbc:postgresql://host.docker.internal:5433/pfe_tracker pfe-tracker-api
+```
+
+- **Two stages:** the first compiles with the JDK, the second keeps only the application and a smaller Java.
+- **No secret inside:** `.dockerignore` lets only the source code in. Secrets are given at the start.
+- **Made for 512 MB and half a processor.** The Java options are in the `Dockerfile`.
+- The tests do not run during the build, because they need Docker: GitHub Actions runs them.
+
+How to put it online: [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 ## Login
 

@@ -114,6 +114,8 @@ Après une suppression, il peut rester :
 | Les clés de la base, de Google, des e-mails et de l'IA sont dans l'API seulement | Next.js ne les connaît pas : il ne peut pas les laisser fuir |
 | `PROXY_SECRET`, seul secret de Next.js, est lu dans un fichier réservé au serveur (`server-only`) | La construction échoue si ce fichier est importé côté navigateur |
 | L'API refuse de démarrer sans `AUTH_SECRET` | Aucune valeur par défaut, lisible dans le code, ne peut signer les sessions |
+| L'image Docker ne contient aucun secret (`backend/.dockerignore`) et tourne sans droits d'administrateur | Une image peut être copiée. Une faille dans l'application ne donne pas le contrôle du conteneur. |
+| La connexion à la base est chiffrée (`sslmode=require`) | L'API et la base communiquent par Internet |
 | Aucune variable `NEXT_PUBLIC_` | Next.js copie ces variables dans le code envoyé au navigateur |
 | `.env` ignoré par Git | Une clé publiée sur GitHub peut être volée |
 | Ni CV, ni offre, ni adresse e-mail dans nos messages de journal | Les journaux sont lus par plus de personnes que la base |
@@ -121,22 +123,32 @@ Après une suppression, il peut rester :
 | Service | Données reçues |
 |---|---|
 | Vercel | Tout ce qui passe par l'application |
-| Hébergeur de l'API (à mettre en place) | Tout ce qui passe par l'application, et tous les secrets |
+| Render, pour l'API (pas encore en ligne) | Tout ce qui passe par l'application, et tous les secrets |
 | Neon | Toute la base de données |
 | Anthropic | Le CV et l'offre, si l'utilisateur lance une analyse |
 | Resend | L'adresse e-mail et le contenu des e-mails |
 | Google | La connexion, si l'utilisateur choisit Google |
 
-Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre, puis la remplacer chez l'hébergeur de l'API. `PROXY_SECRET` se change des deux côtés. Changer `AUTH_SECRET` déconnecte tout le monde et annule les liens déjà envoyés.
+Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre, puis la remplacer dans Render. `PROXY_SECRET` se change des deux côtés. Changer `AUTH_SECRET` déconnecte tout le monde et annule les liens déjà envoyés.
 
 ## 8. Vérifier
 
 `npm run test:security`, avec l'API et le site lancés, contrôle à travers Next.js l'isolation entre utilisateurs, les cookies, le renouvellement et la coupure des sessions, les entrées hostiles, les en-têtes, les limites de connexion et l'absence de secret côté navigateur. Ce dernier test demande un `npm run build` récent.
 
-`./mvnw verify`, dans `backend`, teste l'API seule. `OwnershipTest` y appelle chaque route qui contient un identifiant avec un second compte, et échoue si une nouvelle route n'est pas dans sa liste. GitHub Actions lance ces tests à chaque push.
+`./mvnw verify`, dans `backend`, teste l'API seule, avec un vrai PostgreSQL :
+
+| Règle | Test |
+|---|---|
+| Sans jeton, toute route répond 401, sauf celles de connexion | `UserJourneyTest` |
+| L'objet d'un autre utilisateur répond 404, exactement comme un objet absent | `OwnershipTest` |
+| Après 5 analyses IA en 24 heures : 429, sans nouvel appel à Claude | `CvAnalysisTest` |
+| L'analyse IA et les PDF sont refusés (403) dans la démonstration | `CvAnalysisTest`, `SentCvTest` |
+
+Les deux premiers lisent la liste des routes dans Spring : une nouvelle route ne peut pas y échapper. `OwnershipTest` appelle chaque route qui contient un identifiant avec un second compte, et échoue si une nouvelle route n'est pas dans sa liste. GitHub Actions lance ces tests à chaque push.
 
 ## 9. Ce qui n'est pas couvert
 
+- **Un seul compte pour la base** : l'API utilise le même pour créer les tables et pour lire les données. Un compte plus limité réduirait les dégâts en cas de faille.
 - **CV chiffrés par l'application** : non. Une personne ayant accès à la base peut les lire.
 - **Double authentification** : absente.
 - **Inscription** : elle indique si une adresse a déjà un compte.

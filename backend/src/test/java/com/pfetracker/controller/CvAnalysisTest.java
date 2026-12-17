@@ -163,7 +163,20 @@ class CvAnalysisTest extends HttpTest {
         MockHttpServletResponse sixth = start(alice, application, cv);
         assertThat(sixth.getStatus()).isEqualTo(429);
         assertThat(sixth.getContentAsString()).contains("limite d'analyses par 24 heures");
-        assertThat(claude.requests()).hasSize(5);
+
+        // Neither another application nor deleting this one gives more attempts.
+        String other = create("/api/applications", "{\"company\":\"B\",\"position\":\"P\"}");
+        assertThat(call(HttpMethod.DELETE, "/api/applications/" + application, null, alice).getStatus()).isEqualTo(204);
+        assertThat(start(alice, other, cv).getStatus()).isEqualTo(429);
+        assertThat(remaining()).isZero();
+        assertThat(claude.requests()).as("nothing more was paid").hasSize(5);
+
+        // The limit of one user does not stop the others.
+        alice = signUp();
+        application = create("/api/applications", "{\"company\":\"C\",\"position\":\"P\"}");
+        cv = create("/api/cv-versions", "{\"name\":\"n\",\"content\":\"Java et Spring\"}");
+        assertThat(analyzeAndWait().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(remaining()).isEqualTo(4);
     }
 
     @Test

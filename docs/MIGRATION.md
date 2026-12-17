@@ -24,7 +24,7 @@ The inventory comes from the code at commit `4b52b35`. JSON examples and statuse
 | 1 | Version | **Spring Boot 4.1** (4.1.3) on **Java 17**. Open-source support [ends on 31 July 2027](https://endoflife.date/spring-boot): plan the move to 4.2 or later before that date. |
 | 2 | Session | **Spring owns login and the session**: password, Google, and two JWTs in `HttpOnly` cookies. Auth.js disappears. This replaces the first decision (Auth.js keeps the session). See section 6. |
 | 3 | AI analysis | **Asynchronous**: create a job, poll its status. See section 6. |
-| 4 | Hosting | **Fly.io in Frankfurt**, next to the Neon database. See section 6. |
+| 4 | Hosting | **Render in Frankfurt**, next to the Neon database. This replaces the first choice, Fly.io. See section 6. |
 | 5 | Production data | Checked on 16 December 2026: **one automatic demo account** (no password, 24-hour expiry) with its 10 sample applications. No real user. The plan keeps the data anyway, because it costs nothing. See section 8. |
 
 ## 2. Current API routes
@@ -544,7 +544,7 @@ Logout       Session version + 1 in the database, cookies erased
 
 **Ownership (IDOR)**: a role does not say who owns a row. Every service method receives the user id from the token and loads the object with a query that contains it. Another user's id gives 404, exactly like a missing one. A test runs every route that has an id with a second account, and fails if a new route is not in its list.
 
-**The browser must keep talking to Next.js only.** Vercel and Fly.io are two different sites: cookies set directly by the API would be third-party cookies, which browsers block or restrict. Through the forwarding route, they belong to the application's own address. The alternative is a custom domain with `app.` and `api.` subdomains. CORS accepts the address of Next.js and nothing else, and also refuses writes sent by another site.
+**The browser must keep talking to Next.js only.** Vercel and Render are two different sites: cookies set directly by the API would be third-party cookies, which browsers block or restrict. Through the forwarding route, they belong to the application's own address. The alternative is a custom domain with `app.` and `api.` subdomains. CORS accepts the address of Next.js and nothing else, and also refuses writes sent by another site.
 
 **What this decision costs**, compared with keeping Auth.js:
 
@@ -587,17 +587,19 @@ Prices read on the official pages on 16 December 2026, in US dollars, before tax
 | Free offer | 512 MB, 750 hours per month, "not for production" | $5 of usage per month, 0.5 GB, no card | $5 of usage per month, **card required**, personal organization only |
 | Sleep | Free: after 15 minutes | Free: after 5 to 10 minutes without outbound traffic. Paid: always on | Optional, off if you choose |
 | Wake-up given by the host | About one minute | Not given. The first request may get a 502 | About 2 seconds, **plus the start of the app** |
+| E-mails by SMTP | [Paid plans](https://render.com/docs/free), port 587 | [Pro plan only](https://docs.railway.com/networking/outbound-networking), $20 per month | Not checked |
 
 Fly.io estimate for Frankfurt: 1 GB costs $7.73 there and $6.70 in the cheapest region, so 7.73 ÷ 6.70 ≈ 1.154; then 3.69 × 1.154 ≈ **$4.26**. The exact price is in the [pricing page](https://docs.fly.io/about/pricing), by choosing `fra`.
 
 **Measured on the real project** (Docker, 1 CPU, 512 MB): the app uses **316 MB** after 300 requests, and takes **about 50 seconds to start** on this machine. After the AI, e-mail and demo modules, it was about 360 MB, after 13 demos and 8 exports. So 512 MB is enough for now, but a host that sleeps would make the first visitor wait more than a minute. It must stay on.
 
-**Choice: Fly.io, Frankfurt, one 512 MB machine always on** (`auto_stop_machines = "off"`).
+**Measured again on 17 December 2026** with the final image and the limits of the $7 plan of Render (0.5 CPU, 512 MB): 160 seconds to start, then **85 seconds** with the quick compiler only (`TieredStopAtLevel=1`, set in the `Dockerfile`). Memory: about 370 MB after 15 demos and 15 exports.
 
-- Same region as the database, and the lowest price for a service that never sleeps.
-- It should fit in the $5 of free monthly usage. **Careful:** [above $5](https://docs.fly.io/about/free-plan), the whole month is billed from the first cent, not just the excess. Watch the first month.
-- **Second choice: Render at $7**, with a fixed price and the simplest setup. Choose it if you do not want to give a card for usage billing or manage a `fly.toml`.
-- Railway is out: it has no Frankfurt region.
+**Choice: Render, Frankfurt, the $7 plan (0.5 CPU, 512 MB), always on.**
+
+- Same region as the database, a fixed price, SMTP included, and it builds the `Dockerfile` from GitHub by itself.
+- Fly.io would cost less, but with usage billing and a `fly.toml` to maintain.
+- Railway has no Frankfurt region, and reserves SMTP for its $20 plan. The steps are still in [DEPLOYMENT.md](DEPLOYMENT.md#avec-railway).
 
 ## 7. Step-by-step plan
 
@@ -628,7 +630,8 @@ Done: login, registration, Google, tokens, roles, CORS, rate limits, error forma
 
 Remaining:
 
-- Create the Fly.io service, with a `Dockerfile` and two database roles: one for Flyway, and one for the app that cannot change tables.
+- Create the Render service, with the `Dockerfile` of `/backend`: steps in [DEPLOYMENT.md](DEPLOYMENT.md).
+- Optional: two database roles, one for Flyway, and one for the app that cannot change tables. For now, there is one role for both.
 - Make Flyway the owner of the schema (section 8).
 - Measure page times against the current version.
 
@@ -728,6 +731,7 @@ The rows do not move. What changes is the tool that manages the tables: Prisma M
 | Compare the data before and after | 54 rows, same checksum |
 | Start again normally | "Up to date" |
 | Run Prisma's `migrate deploy` afterwards | "No pending migrations": going back is possible |
+| Again on 17 December, with the Docker image and the 11 migrations of commit `1038408` | Same refusal, then version 1 recorded, version 2 applied, the test account kept, and a normal second start |
 
 **On the day**
 
@@ -823,7 +827,6 @@ Our own French messages must stay identical, because the UI shows some of them. 
 | Slower pages: each read gains a network hop | Same region, parallel calls, and the go/no-go measure of phase 3 |
 | Spring restarts: about 50 seconds without API | A host without sleep, releases at quiet hours, a clear error message |
 | An analysis is interrupted by a restart | The 10-minute rule: the job fails and the attempt is given back |
-| The free usage of Fly.io is exceeded | The whole month is billed. Check usage during the first month |
 | A write times out but was saved | Never retry a `POST` automatically. The current message "not saved" could then be wrong |
 | Connections to Neon: pool too large, or cut when the database sleeps | A small pool, tested after a sleep. Check that health checks do not keep the database awake and use up the plan |
 | Frontend and backend released separately | Spring first, with additions only; then Next.js; removals last |
@@ -831,8 +834,7 @@ Our own French messages must stay identical, because the UI shows some of them. 
 
 ## 10. Not verified
 
-- The real delay between Vercel, Fly.io and Neon, and the exact Fly.io price for 512 MB in Frankfurt.
-- Fly.io and the two database roles: designed here, not built yet.
+- The real delay between Vercel, Render and Neon.
+- The Render service: the image was tested on a computer only. The two database roles are not built.
 - Claude, Resend and Google with real keys: they were not tested in the old version either. Spring was tested with local servers that play their role.
 - Safari, which is said to refuse `Secure` cookies on `http://localhost`: use Chrome or Firefox in development. The cookies were tested in Chromium only.
-- The new CI on GitHub: it has not run yet.
