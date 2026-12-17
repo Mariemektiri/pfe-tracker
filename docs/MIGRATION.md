@@ -731,6 +731,7 @@ The rows do not move. What changes is the tool that manages the tables: Prisma M
 | Compare the data before and after | 54 rows, same checksum |
 | Start again normally | "Up to date" |
 | Run Prisma's `migrate deploy` afterwards | "No pending migrations": going back is possible |
+| `check-data.sql` before and after the switch, with the cleanup running and an expired demo to delete | Same result on every line. One changed date and one damaged PDF, made on purpose, were both found |
 | Again on 17 December, with the Docker image and the 11 migrations of commit `1038408` | Same refusal, then version 1 recorded, version 2 applied, the test account kept, and a normal second start |
 
 **On the day**
@@ -744,7 +745,7 @@ The rows do not move. What changes is the tool that manages the tables: Prisma M
 
    The answer must be 11. Otherwise, deploy commit `1038408` first: its build applies the missing ones.
 3. Create a Neon branch (an instant copy) as a restore point. If there is real data, rehearse on a second branch first, and run the checks below on it.
-4. Record the row count and the checksum of each table.
+4. Run [`backend/scripts/check-data.sql`](../backend/scripts/check-data.sql) and keep the result: the row count and a checksum for each table.
 5. Start Spring once with `SPRING_FLYWAY_BASELINEONMIGRATE=true`, then **remove this variable**: it would hide a wrong database address later.
 6. Add `API_URL` and `PROXY_SECRET` on Vercel, then release the new Next.js version.
 7. Compare the counts and checksums. Log in, open an application, download a PDF, open an old analysis.

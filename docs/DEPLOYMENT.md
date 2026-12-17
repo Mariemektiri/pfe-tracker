@@ -24,7 +24,20 @@ Ces étapes n'ont pas encore été suivies sur les vrais services. L'image Docke
 
 Sources, lues le 17 décembre 2026 : [prix](https://render.com/pricing) et [limites de l'offre gratuite](https://render.com/docs/free) de Render ; [offres](https://docs.railway.com/reference/pricing/plans), [régions](https://docs.railway.com/reference/regions) et [e-mails](https://docs.railway.com/networking/outbound-networking) de Railway.
 
-## 1. Préparer la base Neon
+## 1. Sauvegarder et préparer la base Neon
+
+### Ce qu'il faut sauvegarder
+
+| Quoi | Comment | Pourquoi |
+|---|---|---|
+| **Les données** | Une branche Neon (point 2) | Copie complète : comptes, candidatures, PDF, analyses. C'est la seule vraie sauvegarde. |
+| **L'état avant le changement** | Le résultat de `check-data.sql` (point 3) | Permet de prouver ensuite que rien n'a changé |
+| **L'ancien code** | Rien à faire : commit `1038408` sur GitHub | Pour revenir en arrière |
+| **Les anciennes variables** | Les laisser dans Vercel | L'ancien site en a besoin si on y revient |
+
+L'export « Mes données » n'est **pas** une sauvegarde : il ne contient ni les PDF ni le mot de passe, et rien ne permet de le réimporter.
+
+### Étapes
 
 Sur [console.neon.tech](https://console.neon.tech), ouvrez le projet.
 
@@ -35,8 +48,9 @@ Sur [console.neon.tech](https://console.neon.tech), ouvrez le projet.
    ```
 
    La réponse doit être **11**. Sinon, arrêtez-vous : l'API croirait la base complète. Redéployez d'abord le commit `1038408` sur Vercel, qui ajoute ce qui manque.
-2. Dans **Branches**, créez une branche à partir de la production. C'est une copie instantanée, pour revenir en arrière en cas d'erreur. Elle contient des données personnelles : supprimez-la quand tout fonctionne.
-3. Cliquez sur **Connect**, choisissez la branche de production et **désactivez** *Connection pooling* : l'adresse ne doit pas contenir `-pooler`. L'API a son propre petit groupe de connexions.
+2. Dans **Branches**, créez une branche à partir de la production, par exemple `avant-spring`. C'est une copie instantanée, pour revenir en arrière en cas d'erreur. Elle contient des données personnelles : notez une date pour la supprimer.
+3. Revenez sur la **branche de production** dans **SQL Editor**, collez le contenu de [`backend/scripts/check-data.sql`](../backend/scripts/check-data.sql) et gardez le résultat. Il donne, pour chaque table, le nombre de lignes et une empreinte : un seul caractère modifié la change. Les trois lignes `PROBLEM` doivent être à 0. Si ce n'est pas le cas, arrêtez-vous.
+4. Cliquez sur **Connect**, choisissez la branche de production et **désactivez** *Connection pooling* : l'adresse ne doit pas contenir `-pooler`. L'API a son propre petit groupe de connexions.
 
 Cette adresse contient le mot de passe de la base. Ne la mettez ni dans le code, ni dans GitHub, ni dans un message. L'API la reçoit en trois morceaux :
 
@@ -46,7 +60,7 @@ Cette adresse contient le mot de passe de la base. Ne la mettez ni dans le code,
 | `MOT_DE_PASSE` | `DATABASE_PASSWORD` |
 | `SERVEUR` et `BASE` | `DATABASE_JDBC_URL` = `jdbc:postgresql://SERVEUR/BASE?sslmode=require` |
 
-**Pour repartir d'une base vide**, créez un projet Neon dans la région **AWS Europe (Frankfurt)**, qui ne peut plus être changée ensuite. Ignorez les points 1 et 2, et la variable temporaire de l'étape 2 : l'API crée les tables.
+**Pour repartir d'une base vide**, créez un projet Neon dans la région **AWS Europe (Frankfurt)**, qui ne peut plus être changée ensuite. Ignorez les points 1 à 3, et la variable temporaire de l'étape 2 : l'API crée les tables.
 
 ## 2. Créer l'API sur Render
 
@@ -84,7 +98,13 @@ Cette adresse contient le mot de passe de la base. Ne la mettez ni dans le code,
 5. Lancez le déploiement. La construction prend quelques minutes, le démarrage environ une minute et demie.
 6. Dans les journaux, cherchez `Successfully baselined schema with version: 1`, puis `Started PfeTrackerApiApplication`.
 
-## 3. Retirer la variable temporaire
+## 3. Vérifier les données, puis retirer la variable temporaire
+
+Relancez `check-data.sql` sur la branche de production et comparez avec le premier résultat. **Toutes les lignes doivent être identiques.**
+
+- Faites-le juste après le démarrage de l'API. L'ancien site est toujours en ligne : si un utilisateur a modifié quelque chose entre-temps, sa table change aussi. Recommencez alors les deux mesures, l'une juste après l'autre.
+- Les comptes de démonstration ne sont pas comptés : l'API supprime ceux de plus de 24 heures dès son premier nettoyage.
+- Une différence que vous ne pouvez pas expliquer ? N'allez pas plus loin. L'ancien site fonctionne encore, et la copie `avant-spring` est intacte.
 
 Supprimez `SPRING_FLYWAY_BASELINEONMIGRATE`, puis choisissez **Save and deploy**. Si elle restait, l'API accepterait sans rien dire une mauvaise base.
 
@@ -122,6 +142,7 @@ Ne créez jamais de variable commençant par `NEXT_PUBLIC_` pour un secret : ell
 2. Créez un vrai compte, ajoutez une candidature, rechargez la page.
 3. Attendez plus de 15 minutes, puis ouvrez une autre page : vous devez rester connecté.
 4. Déconnectez-vous : la page `/dashboard` doit renvoyer vers la connexion.
+5. Si vous aviez déjà un compte : connectez-vous avec le même mot de passe, puis ouvrez une candidature, un PDF et une analyse.
 
 **Revenir en arrière** : dans Vercel, remettez en ligne l'ancien déploiement (**Instant Rollback**). Il utilise les mêmes tables, que l'API n'a fait que compléter.
 
