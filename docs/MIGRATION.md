@@ -1,8 +1,10 @@
 # Moving the backend to Spring Boot
 
-Plan for moving the PFE Tracker backend out of Next.js into a Java 17 Spring Boot API in `/backend`, while the Next.js frontend stays almost unchanged.
+Plan for moving the PFE Tracker backend out of Next.js into a Java 17 Spring Boot API in `/backend`, while the Next.js frontend stays almost unchanged. It is also the record of what was done.
 
-**Status, 16 December 2026:** phases 0 and 2 are done. In `/backend`, login, applications, status history, interviews, statistics and CV versions are written and tested (part of phases 3, 4 and 6). Nothing is deployed or connected to the frontend: the live application still runs entirely on Next.js.
+**Status, 17 December 2026:** the code is finished. The frontend uses only the Spring Boot API, and Prisma, Auth.js and the old API routes are removed. **The API is not deployed yet.** What remains: hosting it, giving it the existing database (section 8), and testing Google, Claude and Resend with real keys.
+
+Sections 2 to 5 describe the application **before** the move. They are kept as the reference for the contracts.
 
 The inventory comes from the code at commit `4b52b35`. JSON examples and statuses marked "observed" come from a local run of that version on 16 December 2026.
 
@@ -11,7 +13,7 @@ The inventory comes from the code at commit `4b52b35`. JSON examples and statuse
 - **The REST API covers only part of what the UI uses.** There are 17 REST handlers, but the pages read the database directly and write through 27 Server Actions. Most of the migration is giving those reads and actions an HTTP equivalent.
 - **Keep the browser talking only to Next.js.** Next.js calls Spring from the server. Pages, forms and Server Action signatures stay the same; only the inside of `src/lib/data/*` and of the actions changes.
 - **Do not move the data.** Spring connects to the same PostgreSQL database and the same tables. This removes the largest risk: there is no export, no import and no id to convert.
-- **Migrate one module at a time**, with a switch to go back to the old code.
+- **Keep a way back:** both versions use the same tables, so the old one can be deployed again.
 - **One contract changes on purpose:** the AI analysis becomes a background job that the page polls.
 - **The change adds no user-facing feature.** It adds a second service to host, secure and monitor, and one more network hop on every page.
 
@@ -490,12 +492,14 @@ Browser ──► Next.js (Vercel) ──────────────►
 
 | Part | Change |
 |---|---|
-| Pages, components, forms | None, except six components that import enums from the Prisma client. They will import them from a new plain TypeScript file, as will `schemas.ts`, `application-status.ts` and `applications/actions.ts` |
-| `src/lib/data/*` | Same function names, arguments and return values. The inside becomes an HTTP call, and ISO strings are turned back into `Date` objects |
+| Pages, components, forms | Almost none. Types and enums come from `src/lib/types.ts`. The analysis form polls its job |
+| `src/lib/data/*` | Same functions, without the `userId` argument: the API reads it in the cookie. The inside is an HTTP call (`src/lib/api.ts`), and ISO strings are turned back into `Date` objects |
 | Server Actions | Same signatures. They call Spring, map the error, then call `revalidatePath` |
 | `src/lib/schemas.ts`, `src/lib/dates.ts` | Stay, for the forms and for display |
 | `/api/*` routes | Replaced by one catch-all route that forwards to Spring, `/api/auth/*` included |
-| `src/auth.ts`, `src/proxy.ts` | Auth.js is removed. The proxy renews an expired access token before the page is rendered |
+| `src/auth.ts`, `src/proxy.ts` | Auth.js is removed. The proxy renews an access token that is missing or about to expire, before each page, Server Action or `/api/*` request |
+| Session refused by the API (401) | Pages and Server Actions go back to `/login` |
+| API down | Pages show an error and forms a message. The cookies are kept, so the user is still signed in when it comes back |
 
 **Why a forwarding route, and not a `rewrite` in `next.config.ts`?** The route must add the visitor's address and a secret that proves it comes from Next.js, and drop the same headers when the browser sends them.
 
@@ -545,8 +549,6 @@ Logout       Session version + 1 in the database, cookies erased
 **What this decision costs**, compared with keeping Auth.js:
 
 - **Everyone signs in again** on the day of the switch, because the cookies are different. Accounts and passwords do not change. Going back signs everyone out too.
-- Login must switch **first**, not in phase 6, because every other module needs the session. The demo button must be ready at the same time.
-- Until the last module has moved, the modules left in Next.js must accept Spring's access cookie. They have the same `AUTH_SECRET`, so they can check it.
 - The login code is now ours to maintain.
 
 **Known limit:** refresh tokens are not tracked one by one. A stolen one works until the next logout or password change, and its thief can renew it. Detecting the theft needs a table of sessions.
@@ -569,7 +571,7 @@ An analysis can take up to 170 seconds. No request should stay open that long: a
 
 **If Spring restarts during a job**, the job would stay `RUNNING` forever. Rule: a job unfinished after 10 minutes becomes `FAILED` and the attempt is given back. Ten minutes, because a job may wait for two others: 3 × 170 seconds = 8.5 minutes. The rule is applied by the hourly cleanup, when a status is read and before a new analysis. A job is **never restarted automatically**, because each call is paid. No timer polls the database more than once an hour, which would keep Neon awake.
 
-**The limits** (5 per user and 200 in total per 24 hours) use Bucket4j, with its counters in the table `AnalysisQuota`. They are separate from the counters of Next.js: the module must therefore be switched at once, or a user would have 5 analyses on each side.
+**The limits** (5 per user and 200 in total per 24 hours) use Bucket4j, with its counters in the table `AnalysisQuota`. They start from zero on the day of the switch.
 
 **In the frontend**, only the analysis form changes: it polls instead of waiting. `maxDuration = 180` disappears.
 
@@ -599,80 +601,56 @@ Fly.io estimate for Frankfurt: 1 GB costs $7.73 there and $6.70 in the cheapest 
 
 ## 7. Step-by-step plan
 
-Each phase ends with a working, deployable application. Until phase 9, going back means switching the module to the old code: both versions read and write the same tables.
-
-**Rule for phases 3 to 8:** one module has one writer at a time, and a database migration may only **add** things, so that the old code keeps working.
+**What changed from the plan:** nothing was deployed between the phases, so the frontend moved to Spring in one step instead of module by module. Going back therefore means deploying commit `1038408` again: both versions use the same tables, and the migrations of Spring only **add** things.
 
 ### Phase 0: Decide and check ✅
 
 Decisions: section 1. Production content: section 8.
 
-### Phase 1: Fix the contract, still without Java
+### Phase 1: Fix the contract ✅, differently
 
-- Write an OpenAPI file from section 2, plus the new endpoints of section 3.
-- Extend `tests/security.test.ts` into contract tests that compare exact JSON, statuses and headers, including the traps of section 9. They run over HTTP, so they can later test Spring. Their test data must no longer depend on Prisma.
-- Move the enums and shared types out of `src/generated/prisma`.
-
-**Done when:** the contract tests pass against the current application.
+There is no OpenAPI file. The contract was fixed by running both versions on the same data and comparing the answers (phases 4 and 8). `tests/security.test.ts` now runs over HTTP only, without Prisma.
 
 ### Phase 2: Spring project ✅
 
 Done before phase 1, which it does not depend on. In `/backend`:
 
 - Spring Boot 4.1.3, Java 17, Maven. Everything is closed except the health check.
-- `V1__baseline.sql` creates exactly the tables of the 11 Prisma migrations. A test compares the two structures.
+- `V1__baseline.sql` creates exactly the tables of the 11 Prisma migrations. A test compared the two structures until Prisma was removed.
 - Entities, repositories filtered by owner, and DTOs with the validation rules of `schemas.ts`.
 - `docker-compose.yml` with PostgreSQL 18, and a Java job in CI.
 
 How the code is organised: [backend/README.md](../backend/README.md).
 
-### Phase 3: Deployment, login and first module (CV versions)
+### Phase 3: Login and CV versions ✅, deployment to do
 
-Written and tested in `/backend` ✅: login, registration, Google, tokens, roles, CORS, rate limits, error format, CV versions, demo account.
+Done: login, registration, Google, tokens, roles, CORS, rate limits, error format, CV versions, demo account. In Next.js: the forwarding route, the renewal in `src/proxy.ts`, the login forms and the HTTP client. Auth.js is removed.
 
 Remaining:
 
 - Create the Fly.io service, with a `Dockerfile` and two database roles: one for Flyway, and one for the app that cannot change tables.
-- Make Flyway the owner of the schema (section 8). It comes this early because phase 7 needs a new table.
-- In Next.js: the forwarding route, the renewal in `src/proxy.ts`, the login forms, the HTTP client in `src/lib/data`, and a `requireUser()` that reads the new cookie. Remove Auth.js.
+- Make Flyway the owner of the schema (section 8).
 - Measure page times against the current version.
 
-**Done when:** contract and access-control tests pass through Spring, and the added delay is acceptable. **If it is not, stop here:** little has been spent.
+**Done when:** the checks of [DEPLOYMENT.md](DEPLOYMENT.md) pass online, and the added delay is acceptable.
 
-### Phase 4: Applications, interviews, sent CVs, statistics
-
-Written and tested ✅: the existing routes for applications and interviews, reading a PDF, the rate-limit table. Also the status history, statistics, interviews page and pagination. Remaining: PDF upload and deletion, `GET /api/sent-cvs`, and the switch.
+### Phase 4: Applications, interviews, sent CVs, statistics ✅
 
 **Checked on 16 December 2026:** the Next.js functions and the Spring API ran on the same temporary database. 2,267 results were compared (1,046 reads of the same rows, then the same writes on both sides, in three time zones): no difference. Ids and creation dates of written rows were ignored, as was the order of the keys in `byStatus`.
 
-- Migrate them together, because an interview can change an application's status.
-- Port the tests for dates, statistics and access control to JUnit.
+The PDF upload and deletion and `GET /api/sent-cvs` came after this comparison: they have their own tests (`SentCvTest`).
 
-**Done when:** contract tests and Playwright pass with this group on Spring.
+### Phase 5: Settings and account ✅
 
-### Phase 5: Settings and account
+Summary, export, account deletion, settings (`PATCH /api/me`) and detected time zone (`PUT /api/me/detected-time-zone`).
 
-Written and tested ✅: summary, export and account deletion. Remaining: settings and time zone (`PATCH /api/me`, `PUT /api/me/detected-time-zone`), and the switch.
+### Phase 6: E-mail links ✅
 
-- Migrate settings, time zone, summary, export and account deletion. Deletion needs the bcrypt check, so test it here with real hashes.
-- Leave `resendVerificationAction` for phase 6, with the other e-mails.
+Confirmation of the address and new password, sent by SMTP. With the same `AUTH_SECRET`, links sent before the switch still work.
 
-**Done when:** an export made by Spring equals an export made by the old code for the same account, except `exportedAt`.
+### Phase 7: AI analysis, as a background job ✅
 
-### Phase 6: E-mail links
-
-Login and registration moved to phase 3.
-
-- Port the signed links (confirm the address, new password) and their e-mails.
-- Reuse `AUTH_SECRET` and the exact signature format, so links already sent still work and going back stays possible.
-
-**Done when:** a link created by the old code works in Spring, and the reverse.
-
-### Phase 7: AI analysis, as a background job
-
-Written and tested with a fake Claude server ✅: the job, the endpoints, the limits and the extract check. The prompt is a copy in `backend/src/main/resources/ai/system-prompt.txt`; a test fails if it differs from the TypeScript one. Remaining: a test with a real key, the form that polls, and the switch.
-
-**Done when:** one analysis works with a real key; each failure gives the attempt back or counts it as today; a job interrupted by a restart ends as `FAILED` with the attempt given back.
+The job, the endpoints, the limits, the extract check and the form that polls, tested with a fake Claude server. The prompt is in `backend/src/main/resources/ai/system-prompt.txt`. Remaining: a test with a real key.
 
 ### Phase 8: Reminders
 
@@ -683,7 +661,7 @@ Written and tested with a local mail server ✅. This replaces the first plan, w
 - E-mails leave by SMTP (Spring Mail). With Resend: host `smtp.resend.com`, user `resend`, the API key as password.
 - The server must be running at that moment: if it is stopped during the whole hour, the users of that time zone receive nothing that day.
 
-**On the day of the switch**, remove the cron jobs from `vercel.json` before setting `SMTP_HOST` in Spring. Nothing proves that Resend compares the keys of its API with those of SMTP, so two active senders could write twice.
+**On the day of the switch**, the new `vercel.json`, without cron jobs, must be online before `SMTP_HOST` is set in Spring. Nothing proves that Resend compares the keys of its API with those of SMTP, so two active senders could write twice.
 
 **Done when:** for the same data and time, old and new code produce the same list of reminders. Done, see below.
 
@@ -696,24 +674,29 @@ It revealed two things:
 - **A bug in the Next.js code, now fixed:** an extract containing a hyphen ("back-end", "2023-2024") made the extract check fail after the call to Claude, so the attempt was lost.
 - **Java keeps its own list of time zones.** Version 17.0.1, from 2021, does not know `Europe/Kyiv` and is wrong for `Antarctica/Casey`. Deploy with a recent update of Java 17.
 
-### Phase 9: Clean up
+### Phase 9: Clean up ✅
 
-- Remove Prisma and its migrations (and `SchemaTest`, which reads them), `bcryptjs`, the Anthropic and Resend packages, unused code and unused Vercel variables.
-- Update the README, `DESIGN.md`, `SECURITY.md` and `DEPLOYMENT.md`.
+- Prisma, its migrations and `SchemaTest`, Auth.js, `bcryptjs`, the Anthropic and Resend packages, the old API routes and the Vercel cron jobs are removed. The old code stays in the Git history, at commit `1038408`.
+- `npm run db:deploy` no longer exists: Vercel does not touch the database any more.
+- Remaining: delete the unused variables on Vercel, once going back is no longer useful.
+
+### Check of the connected application
+
+**Run on 17 December 2026**, in Chromium, with the production build of Next.js and the real API: every page, with its forms and deletions, the renewal of the token during a page, a Server Action and an `/api/*` request, a session cut elsewhere, and the API stopped. The e-mails went to a local mailbox and the AI analysis to a fake Claude server.
 
 ### Where the variables go
 
 | Variable | Next.js | Spring |
 |---|---|---|
-| `AUTH_SECRET` | Yes until phase 9, to check the access cookie. **Same value in both** | Yes: tokens, e-mail links and rate-limit keys |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Removed with Auth.js | Yes. The return address registered at Google does not change |
-| `DATABASE_URL`, `DIRECT_URL` | Removed in phase 9 | Yes, as `DATABASE_JDBC_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`, with the **direct** address: Spring has its own small pool |
-| `APP_URL` | Removed in phase 9 | Yes: the only CORS origin, and the base of redirects |
-| `ANTHROPIC_API_KEY`, `EMAIL_FROM` | Removed in phase 9 | Yes |
-| `RESEND_API_KEY` | Removed in phase 9 | Yes, as `SMTP_PASSWORD`, with `SMTP_HOST` |
-| `CRON_SECRET` | Removed with the Vercel cron jobs | No: the job is inside the server |
-| New: Spring address | Yes | No |
-| New: `PROXY_SECRET` | Yes | Yes. Proves that the visitor's address was sent by Next.js |
+| `API_URL` | Yes: address of Spring | No |
+| `PROXY_SECRET` | Yes. **Same value in both** | Yes. Proves that the visitor's address was sent by Next.js |
+| `AUTH_SECRET` | No | Yes: tokens, e-mail links and rate-limit keys. Keep the value of the old version, so that links already sent still work |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No | Yes. The return address registered at Google does not change |
+| `DATABASE_URL`, `DIRECT_URL` | No | Yes, as `DATABASE_JDBC_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`, with the **direct** address: Spring has its own small pool |
+| `APP_URL` | No | Yes: the only CORS origin, and the base of redirects and e-mail links |
+| `ANTHROPIC_API_KEY`, `EMAIL_FROM` | No | Yes |
+| `RESEND_API_KEY` | No | Yes, as `SMTP_PASSWORD`, with `SMTP_HOST` |
+| `CRON_SECRET` | No | No: the job is inside the server |
 
 ## 8. Existing data
 
@@ -728,15 +711,13 @@ Read-only check on 16 December 2026, counting rows without reading their content
 | Interview | 6 | | RateLimit | 1 |
 | CvVersion | 2 | | Account, SentCv | 0 |
 
-The single user is a demo account, and the analysis is the handwritten example. **There is no real data to lose today.** Starting again from an empty database would be acceptable. The plan still keeps the data, because real accounts may appear before phase 3: **repeat this check on the day**.
+The single user is a demo account, and the analysis is the handwritten example. **There is no real data to lose today.** Starting again from an empty database would be acceptable. The plan still keeps the data, because real accounts may appear before the switch: **repeat this check on the day**.
 
 **The JSON export is not a backup.** The "Mes données" file contains neither the PDFs nor the password (by design), and nothing imports it. Real data must be protected with a Neon branch.
 
 ### Method: same database, new schema owner
 
-The rows do not move. What changes is the tool that manages the tables: Prisma Migrate today, Flyway afterwards. **Two tools must never change the same schema.** Prisma Client keeps reading and writing the same tables until phase 9; it does not mind an extra table.
-
-Today, `npm run db:deploy` runs in every Vercel build (`vercel.json`). It must go when Flyway starts.
+The rows do not move. What changes is the tool that manages the tables: Prisma Migrate in the old version, Flyway in the new one. **Two tools must never change the same schema.** The old version applied its migrations in every Vercel build; the new one leaves the database alone.
 
 **Already rehearsed** on 16 December 2026, on a local database created by Prisma and filled by the real Next.js code:
 
@@ -750,12 +731,20 @@ Today, `npm run db:deploy` runs in every Vercel build (`vercel.json`). It must g
 
 **On the day**
 
-1. Pause deployments. Count the rows again.
-2. Create a Neon branch (an instant copy) as a restore point. If there is real data, rehearse on a second branch first, and run the checks below on it.
-3. Record the row count and the checksum of each table.
-4. Release Next.js without `db:deploy`.
+1. Pause deployments, and do not push the new version to `main` yet. Count the rows again.
+2. Check that the database has **all 11 Prisma migrations**. Flyway will believe it without checking, and `prisma/` is no longer in the project:
+
+   ```sql
+   SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+   ```
+
+   The answer must be 11. Otherwise, deploy commit `1038408` first: its build applies the missing ones.
+3. Create a Neon branch (an instant copy) as a restore point. If there is real data, rehearse on a second branch first, and run the checks below on it.
+4. Record the row count and the checksum of each table.
 5. Start Spring once with `SPRING_FLYWAY_BASELINEONMIGRATE=true`, then **remove this variable**: it would hide a wrong database address later.
-6. Compare the counts and checksums. Log in, open an application, download a PDF, open an old analysis.
+6. Add `API_URL` and `PROXY_SECRET` on Vercel, then release the new Next.js version.
+7. Compare the counts and checksums. Log in, open an application, download a PDF, open an old analysis.
+8. Only then, set `SMTP_HOST` in Spring (phase 8).
 
 **How the result is verified**
 
@@ -770,9 +759,9 @@ SELECT count(*) FROM "SentCv" WHERE size <> octet_length(pdf);
 SELECT count(*) FROM "User" WHERE email <> lower(email);
 ```
 
-- **Same content through the API:** for one account, the export made by Spring equals the one made by Next.js (phase 5).
+- **Same content through the API:** for one account, the export made by Spring equals the one made by the old version before the switch, except `exportedAt`.
 
-**Go back:** put `db:deploy` back. Flyway has only added its own history table, and later migrations only add things. The Neon branch is the last resort: **everything written since would be lost**.
+**Go back:** deploy commit `1038408` again, with its variables. Flyway has only added its own history table and three new tables. The Neon branch is the last resort: **everything written since would be lost**.
 
 ### If a separate database is required
 
@@ -789,7 +778,7 @@ Production copies contain CVs, contacts and password hashes. Delete rehearsal br
 | Risk | Effect | Prevention |
 |---|---|---|
 | Hibernate changes the schema by itself | Columns altered or lost | `validate` mode only, and a database role that cannot change tables |
-| Prisma and Flyway both active | Deployments fail, or structures diverge | One owner, changed once (phase 3) |
+| Prisma and Flyway both active | Deployments fail, or structures diverge | One owner, changed once, on the day of the switch |
 | Dates read in the server's time zone | Every date shifted by one or two hours, **with no error** | Force UTC, and test with the JVM set to another zone |
 | `baseline-on-migrate` left on | Spring accepts a wrong, non-empty database | Off by default; used once, then removed |
 | Old and new code write by different rules | Missing history, wrong follow-up dates | One writer per module, same tests on both |
@@ -825,7 +814,7 @@ Our own French messages must stay identical, because the UI shows some of them. 
 | Wrong visitor IP: all visitors share the Next.js server's IP, and one attacker blocks every login | Next.js sends the address with `PROXY_SECRET`. Without that secret, the header is ignored. If the variable is forgotten, all visitors share one limit |
 | Existing passwords stop working | Current Spring Security accepts `$2b$` hashes, but defaults to cost 10 and `$2a$`: `$2b$` and cost 12 are set. **Tested** with a hash made by the current code |
 | Passwords over 72 bytes | Current Spring Security refuses to **hash** them but still **checks** them. Keep validating before hashing |
-| Secrets in two places | Replace the keys that leave Next.js once phase 9 is done |
+| Secrets in two places | Replace the keys that leave Next.js once going back is no longer useful |
 
 ### Operations
 
@@ -843,6 +832,7 @@ Our own French messages must stay identical, because the UI shows some of them. 
 ## 10. Not verified
 
 - The real delay between Vercel, Fly.io and Neon, and the exact Fly.io price for 512 MB in Frankfurt.
-- Fly.io, the two database roles and the forwarding route: designed here, not built yet.
-- Claude, Resend and Google with real keys: they have not been tested in the **current** version either. Spring's Google login was tested against a local server that plays Google's role. Test them before migrating, or a failure could come from either side.
-- The new cookies in a real browser. Safari is said to refuse `Secure` cookies on `http://localhost`: use Chrome or Firefox in development.
+- Fly.io and the two database roles: designed here, not built yet.
+- Claude, Resend and Google with real keys: they were not tested in the old version either. Spring was tested with local servers that play their role.
+- Safari, which is said to refuse `Secure` cookies on `http://localhost`: use Chrome or Firefox in development. The cookies were tested in Chromium only.
+- The new CI on GitHub: it has not run yet.

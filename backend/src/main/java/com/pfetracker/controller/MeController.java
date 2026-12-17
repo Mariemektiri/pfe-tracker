@@ -1,6 +1,8 @@
 package com.pfetracker.controller;
 
 import com.pfetracker.dto.request.DeleteAccountRequest;
+import com.pfetracker.dto.request.SettingsUpdateRequest;
+import com.pfetracker.dto.request.TimeZoneRequest;
 import com.pfetracker.dto.response.AccountSummaryResponse;
 import com.pfetracker.dto.response.UserSettingsResponse;
 import com.pfetracker.security.AuthCookies;
@@ -15,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -40,6 +44,17 @@ class MeController {
     @GetMapping
     UserSettingsResponse get(@CurrentUserId String userId) {
         return users.get(userId);
+    }
+
+    @PatchMapping
+    UserSettingsResponse update(@CurrentUserId String userId, @Valid @RequestBody SettingsUpdateRequest body) {
+        return users.update(userId, body);
+    }
+
+    @PutMapping("/detected-time-zone")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void detectTimeZone(@CurrentUserId String userId, @Valid @RequestBody TimeZoneRequest body) {
+        users.detectTimeZone(userId, body.timeZone());
     }
 
     @GetMapping("/summary")

@@ -18,7 +18,7 @@ jobs:
     # Base vide, créée pour cette exécution puis supprimée. Aucun lien avec Neon.
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -30,9 +30,8 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      AUTH_TRUST_HOST: "true"
+      API_URL: http://localhost:8090
+      DATABASE_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
 
     steps:
       - uses: actions/checkout@v7
@@ -40,12 +39,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
       - name: Installer les dépendances
         run: npm ci
       - name: Créer des secrets jetables
         run: |
           echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "CRON_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "PROXY_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
       - name: Lint
         run: npm run lint
@@ -53,11 +57,17 @@ jobs:
         run: npm run typecheck
       - name: Tests unitaires
         run: npm test
-
-      - name: Créer les tables
-        run: npm run db:deploy
       - name: Build
         run: npm run build
+
+      # Les tests suivants passent par Next.js et par la vraie API. Sans clé, elle
+      # n'envoie aucun e-mail et ne dépense aucun crédit IA.
+      - name: Démarrer l'API Java
+        working-directory: backend
+        run: |
+          sh ./mvnw --batch-mode --quiet -DskipTests package
+          java -jar target/*.jar > ../api.log 2>&1 &
+          curl --silent --fail --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8090/actuator/health
 
       - name: Tests de sécurité
         run: |
@@ -79,6 +89,7 @@ jobs:
             playwright-report
             test-results
             server.log
+            api.log
           if-no-files-found: ignore
           retention-days: 7
 

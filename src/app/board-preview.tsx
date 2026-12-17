@@ -1,7 +1,7 @@
 import { Send } from "lucide-react";
 import { StatusDot } from "@/components/status-badge";
 import { card } from "@/components/ui";
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { ApplicationStatus } from "@/lib/types";
 import { statusInfo } from "@/lib/application-status";
 
 // Aperçu du vrai tableau, avec des entreprises inventées.

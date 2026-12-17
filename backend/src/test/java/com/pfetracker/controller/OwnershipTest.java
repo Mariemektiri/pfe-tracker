@@ -1,6 +1,7 @@
 package com.pfetracker.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
 import com.pfetracker.HttpTest;
 import com.pfetracker.repository.SentCvRepository;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -24,6 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class OwnershipTest extends HttpTest {
 
     private static final String INTERVIEW = "{\"date\":\"2027-01-15T10:00\",\"type\":\"HR\",\"mode\":\"REMOTE\"}";
+    private static final String PDF = "%PDF-hacked";
 
     @Autowired SentCvRepository sentCvs;
     @Autowired TransactionTemplate transaction;
@@ -88,21 +91,30 @@ class OwnershipTest extends HttpTest {
                 new Attack(HttpMethod.GET, "/api/cv-versions/{id}", cv, null),
                 new Attack(HttpMethod.PATCH, "/api/cv-versions/{id}", cv, "{\"name\":\"Hacked\"}"),
                 new Attack(HttpMethod.DELETE, "/api/cv-versions/{id}", cv, null),
+                new Attack(HttpMethod.PUT, "/api/applications/{id}/cv", application, PDF),
+                new Attack(HttpMethod.DELETE, "/api/applications/{id}/cv", application, null),
                 new Attack(HttpMethod.DELETE, "/api/applications/{id}", application, null));
+    }
+
+    private MockHttpServletResponse send(Attack attack, String path, Cookie[] session) throws Exception {
+        if (!PDF.equals(attack.body())) return call(attack.method(), path, attack.body(), session);
+        return send(multipart(attack.method(), path)
+                .file(new MockMultipartFile("pdf", "hacked.pdf", "application/pdf", PDF.getBytes())).cookie(session));
     }
 
     @Test
     void bobGetsNotFoundEverywhere() throws Exception {
         for (Attack attack : attacks()) {
-            MockHttpServletResponse stolen = call(attack.method(), attack.path(analysis), attack.body(), bob);
+            MockHttpServletResponse stolen = send(attack, attack.path(analysis), bob);
             String missing = attack.route().replaceAll("\\{\\w+}", "cdoesnotexist0000");
-            MockHttpServletResponse absent = call(attack.method(), missing, attack.body(), bob);
+            MockHttpServletResponse absent = send(attack, missing, bob);
 
             assertThat(stolen.getStatus()).as(attack.toString()).isEqualTo(404);
             // Exactly as if the object did not exist.
             assertThat(stolen.getContentAsString()).isEqualTo(absent.getContentAsString());
         }
         assertThat(call(HttpMethod.GET, "/api/applications", null, bob).getContentAsString()).isEqualTo("[]");
+        assertThat(call(HttpMethod.GET, "/api/sent-cvs", null, bob).getContentAsString()).isEqualTo("[]");
         assertThat(call(HttpMethod.GET, "/api/cv-versions", null, bob).getContentAsString()).isEqualTo("[]");
         assertThat(call(HttpMethod.GET, "/api/interviews", null, bob).getContentAsString())
                 .isEqualTo("{\"upcoming\":[],\"past\":[]}");
@@ -112,9 +124,9 @@ class OwnershipTest extends HttpTest {
     /** The same requests work for the owner, in an order where the deletions come last. */
     @Test
     void aliceKeepsEverything() throws Exception {
-        for (Attack attack : attacks()) call(attack.method(), attack.path(analysis), attack.body(), bob);
+        for (Attack attack : attacks()) send(attack, attack.path(analysis), bob);
         for (Attack attack : attacks()) {
-            MockHttpServletResponse response = call(attack.method(), attack.path(analysis), attack.body(), alice);
+            MockHttpServletResponse response = send(attack, attack.path(analysis), alice);
             assertThat(response.getStatus()).as(attack.toString()).isBetween(200, 204);
         }
     }

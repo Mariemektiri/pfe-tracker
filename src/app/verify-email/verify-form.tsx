@@ -41,6 +41,11 @@ export function VerifyForm({ token }: { token: string }) {
         Confirmez que vous avez bien créé un compte PFE Tracker avec cette
         adresse. Si ce n&apos;est pas vous, fermez cette page.
       </p>
+      {state === "unavailable" && (
+        <p role="alert" className={errorText}>
+          Le service est indisponible. Réessayez dans un instant.
+        </p>
+      )}
       <button disabled={pending} className={primaryButton}>
         Confirmer mon adresse
       </button>

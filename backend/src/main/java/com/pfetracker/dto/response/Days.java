@@ -9,7 +9,7 @@ final class Days {
     private Days() {
     }
 
-    /** The Next.js API writes a day as midnight UTC: 2026-12-16T00:00:00.000Z. */
+    /** A day is written as midnight UTC: 2026-12-16T00:00:00.000Z. */
     static Instant toInstant(LocalDate day) {
         return day == null ? null : day.atStartOfDay(ZoneOffset.UTC).toInstant();
     }

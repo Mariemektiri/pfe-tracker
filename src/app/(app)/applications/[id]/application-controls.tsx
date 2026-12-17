@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { StatusSelect } from "@/components/status-select";
 import { dangerButton, errorText, secondaryButton } from "@/components/ui";
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { ApplicationStatus } from "@/lib/types";
 import { deleteApplicationAction, moveApplicationAction } from "../actions";
 import { runAction } from "../run-action";
 

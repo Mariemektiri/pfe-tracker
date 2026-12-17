@@ -1,5 +1,5 @@
 /**
- * What the API accepts. The same rules as src/lib/schemas.ts.
+ * What the API accepts. The forms apply the same rules first, in src/lib/schemas.ts.
  *
  * <p>In these records, an {@code Optional} field has three states, because a PATCH needs them:
  *

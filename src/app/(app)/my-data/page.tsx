@@ -9,9 +9,9 @@ import { DeleteAccountForm } from "./delete-account-form";
 export const metadata: Metadata = { title: "Mes données | PFE Tracker" };
 
 export default async function MyDataPage() {
-  const user = await requireUser();
+  await requireUser();
   const { email, hasPassword, applications, cvVersions } =
-    await getAccountSummary(user.id);
+    await getAccountSummary();
 
   return (
     <>

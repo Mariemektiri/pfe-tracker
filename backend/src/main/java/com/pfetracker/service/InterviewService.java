@@ -22,7 +22,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** An interview belongs to the owner of its application. Same rules as src/lib/data/interviews.ts. */
+/** An interview belongs to the owner of its application. */
 @Service
 @Transactional(readOnly = true)
 public class InterviewService {

@@ -1,14 +1,13 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { clearLoginAttempts, getClientIp } from "@/lib/rate-limit";
-import { resetPassword } from "@/lib/reset-password";
+import { ApiError, callApi } from "@/lib/api";
+import { errorText } from "@/lib/save";
 import { resetPasswordSchema } from "@/lib/schemas";
 
 export type ResetState = { error: string } | { invalidLink: true } | null;
 
-// Publique : la signature du jeton fait foi.
+// Publique : la signature du jeton, vérifiée par l'API, fait foi.
 export async function resetPasswordAction(
   _state: ResetState,
   formData: FormData,
@@ -23,10 +22,15 @@ export async function resetPasswordAction(
       ? { invalidLink: true }
       : { error: issue.message };
   }
-
-  const email = await resetPassword(parsed.data.token, parsed.data.password);
-  if (!email) return { invalidLink: true };
-
-  await clearLoginAttempts(email, getClientIp(await headers()));
+  try {
+    await callApi("/api/auth/password-resets", {
+      method: "POST",
+      json: parsed.data,
+    });
+  } catch (error) {
+    return error instanceof ApiError && error.code === "INVALID_LINK"
+      ? { invalidLink: true }
+      : { error: errorText(error) };
+  }
   redirect("/login?reset=1");
 }

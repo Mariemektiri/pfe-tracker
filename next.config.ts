@@ -16,7 +16,7 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
-  // Google : sans JavaScript, le bouton de connexion y mène par un formulaire.
+  // Google : le bouton de connexion y mène par un formulaire.
   "form-action 'self' https://accounts.google.com",
 ].join("; ");
 

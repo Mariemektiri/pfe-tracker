@@ -8,7 +8,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Same calculation as src/lib/stats.ts. */
+/** The numbers of the dashboard. */
 @Service
 @Transactional(readOnly = true)
 public class StatisticsService {

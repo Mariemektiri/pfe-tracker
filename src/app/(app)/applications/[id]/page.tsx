@@ -9,12 +9,11 @@ import { StatusDot } from "@/components/status-badge";
 import { mutedText, secondaryButton, textLink } from "@/components/ui";
 import { statusInfo } from "@/lib/application-status";
 import { AWAITING_REPLY, getApplication } from "@/lib/data/applications";
-import { getTimeZone } from "@/lib/data/users";
 import { dayIn, formatDay, formatShortDateTime } from "@/lib/dates";
 import { buildFollowUpEmail } from "@/lib/follow-up-email";
 import { formatFileSize } from "@/lib/file-size";
 import { readIds } from "@/lib/page-params";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 import { InterviewItem } from "../../interviews/interview-item";
 import { ApplicationControls } from "./application-controls";
 import { SentCv } from "./cv/sent-cv";
@@ -27,9 +26,9 @@ export default async function ApplicationPage({
 }: PageProps<"/applications/[id]">) {
   const user = await requireUser();
   const { id } = await readIds(params);
-  const application = await getApplication(user.id, id);
+  const application = await getApplication(id);
   if (!application) notFound();
-  const timeZone = await getTimeZone(user.id);
+  const timeZone = await getTimeZone();
 
   const { appliedAt, followUpAt, contact, offerUrl } = application;
 

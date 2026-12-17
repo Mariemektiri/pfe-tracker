@@ -78,7 +78,7 @@ public class CvAnalysisService {
         this.time = time;
     }
 
-    /** The steps are in the same order as in Next.js, so that the user sees the same message. */
+    /** Creates the job and answers at once. Background threads do the work. */
     public AnalysisJobResponse start(String userId, String applicationId, CvAnalysisRequest request) {
         CvVersion cv = transaction.execute(status -> {
             Application application = applications.findByIdAndUserId(applicationId, userId)

@@ -6,25 +6,26 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section } from "@/components/section";
 import { errorText, mutedText, secondaryButton } from "@/components/ui";
-import type { CvAnalysisResult } from "@/lib/cv-analysis-result";
-import { getCvAnalysis } from "@/lib/data/cv-analyses";
-import { getTimeZone } from "@/lib/data/users";
+import { getCvAnalysis } from "@/lib/data/cvs";
 import { formatShortDateTime } from "@/lib/dates";
-import { DEMO_MODEL } from "@/lib/demo-data";
 import { readIds } from "@/lib/page-params";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
+import type { CvAnalysis } from "@/lib/types";
 import { NoInventionNotice } from "../no-invention-notice";
 
 export const metadata: Metadata = { title: "Analyse du CV | PFE Tracker" };
 
+// Nom donné par l'API à l'analyse d'exemple de la démonstration.
+const DEMO_MODEL = "exemple-de-demonstration";
+
 export default async function AnalysisPage({
   params,
 }: PageProps<"/applications/[id]/analyses/[analysisId]">) {
-  const user = await requireUser();
+  await requireUser();
   const { id, analysisId } = await readIds(params);
-  const analysis = await getCvAnalysis(user.id, id, analysisId);
+  const analysis = await getCvAnalysis(id, analysisId);
   if (!analysis) notFound();
-  const timeZone = await getTimeZone(user.id);
+  const timeZone = await getTimeZone();
 
   const { application, cvName, cvVersion, createdAt, result } = analysis;
   const quote = (text: string) => (
@@ -162,7 +163,7 @@ function Suggestion({
   reason,
   cvQuotes,
   quote,
-}: CvAnalysisResult["title"] & { quote: (text: string) => ReactNode }) {
+}: CvAnalysis["result"]["title"] & { quote: (text: string) => ReactNode }) {
   return (
     <>
       <p className={mutedText}>

@@ -4,20 +4,18 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { card, mutedText, primaryButton, textLink } from "@/components/ui";
-import { listCvVersions } from "@/lib/data/cv-versions";
-import { listSentCvs } from "@/lib/data/sent-cvs";
-import { getTimeZone } from "@/lib/data/users";
+import { listCvVersions, listSentCvs } from "@/lib/data/cvs";
 import { formatShortDateTime } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { getTimeZone, requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Mes CV | PFE Tracker" };
 
 export default async function CvListPage() {
-  const user = await requireUser();
+  await requireUser();
   const [cvs, sentCvs, timeZone] = await Promise.all([
-    listCvVersions(user.id),
-    listSentCvs(user.id),
-    getTimeZone(user.id),
+    listCvVersions(),
+    listSentCvs(),
+    getTimeZone(),
   ]);
 
   return (

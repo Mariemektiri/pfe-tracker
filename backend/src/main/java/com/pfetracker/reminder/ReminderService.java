@@ -4,13 +4,12 @@ import static java.util.stream.Collectors.groupingBy;
 
 import com.pfetracker.config.AppProperties;
 import com.pfetracker.entity.ApplicationStatus;
+import com.pfetracker.mail.Mailer;
 import com.pfetracker.repository.ReminderRepository;
 import com.pfetracker.repository.ReminderRepository.FollowUp;
 import com.pfetracker.repository.ReminderRepository.PlannedInterview;
 import com.pfetracker.repository.SentReminderRepository;
 import com.pfetracker.service.UserTime;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,12 +20,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.mail.autoconfigure.MailProperties;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.mail.MailException;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -45,8 +39,7 @@ public class ReminderService {
 
     private final ReminderRepository reminders;
     private final SentReminderRepository sentReminders;
-    private final JavaMailSender mail;
-    private final boolean configured;
+    private final Mailer mailer;
     private final AppProperties properties;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -54,27 +47,21 @@ public class ReminderService {
     ReminderService(
             ReminderRepository reminders,
             SentReminderRepository sentReminders,
-            JavaMailSender mail,
-            MailProperties mailProperties,
+            Mailer mailer,
             AppProperties properties,
             TransactionTemplate transaction,
             Clock clock) {
         this.reminders = reminders;
         this.sentReminders = sentReminders;
-        this.mail = mail;
-        this.configured = hasText(mailProperties.getHost()) && hasText(properties.emailFrom());
+        this.mailer = mailer;
         this.properties = properties;
         this.transaction = transaction;
         this.clock = clock;
     }
 
-    private static boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
     /** Sends the reminders of the users for whom it is now between 7:00 and 7:59. */
     public void sendDue() {
-        if (!configured) {
+        if (!mailer.isConfigured()) {
             LOG.warn("Reminders: SMTP_HOST or EMAIL_FROM is missing, nothing is sent");
             return;
         }
@@ -85,12 +72,14 @@ public class ReminderService {
             // Written before the sending: two servers running the job cannot both send it.
             if (transaction.execute(status -> sentReminders.reserve(userId, reminder.day())) == 0) continue;
             try {
-                send(reminder);
+                // Resend sends one e-mail per key during 24 hours.
+                mailer.send(
+                        ReminderEmail.of(reminder, properties.url()), "reminder/" + userId + "/" + reminder.day());
                 sent++;
-            } catch (MailException | MessagingException e) {
+            } catch (MailException e) {
                 failed++;
                 transaction.execute(status -> sentReminders.release(userId, reminder.day()));
-                LOG.error("Reminder not sent ({}): {}", userId, reason(e));
+                LOG.error("Reminder not sent ({}): {}", userId, Mailer.reason(e));
             }
             try {
                 Thread.sleep(DELAY_BETWEEN_EMAILS_MS);
@@ -100,13 +89,6 @@ public class ReminderService {
             }
         }
         LOG.info("Reminders: {} sent, {} failed", sent, failed);
-    }
-
-    /** The names of the errors, without their messages, which may contain the address. */
-    private static String reason(Exception e) {
-        Throwable cause = e instanceof MailSendException sending && sending.getMessageExceptions().length > 0
-                ? sending.getMessageExceptions()[0] : NestedExceptionUtils.getMostSpecificCause(e);
-        return e.getClass().getSimpleName() + ", " + cause.getClass().getSimpleName();
     }
 
     List<Reminder> listDue(Instant now) {
@@ -146,18 +128,5 @@ public class ReminderService {
                             interviews.getOrDefault(user.id(), List.of()));
                 })
                 .filter(reminder -> !reminder.isEmpty()).toList();
-    }
-
-    private void send(Reminder reminder) throws MessagingException {
-        ReminderEmail email = ReminderEmail.of(reminder, properties.url());
-        MimeMessage message = mail.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        helper.setFrom(properties.emailFrom());
-        helper.setTo(reminder.user().email());
-        helper.setSubject(email.subject());
-        helper.setText(email.text(), email.html());
-        // Same key as the Next.js application: Resend sends one e-mail per key during 24 hours.
-        message.setHeader("Resend-Idempotency-Key", "reminder/" + reminder.user().id() + "/" + reminder.day());
-        mail.send(message);
     }
 }

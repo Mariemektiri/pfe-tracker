@@ -19,6 +19,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Turns exceptions into the single error format of the API. The text of an unexpected exception never
@@ -33,12 +34,12 @@ class ApiErrors {
     ResponseEntity<ErrorResponse> refused(ApiException e) {
         HttpStatus status = switch (e.kind()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+            case INVALID_INPUT, INVALID_LINK, INVALID_FILE -> HttpStatus.BAD_REQUEST;
             case INVALID_CREDENTIALS, UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
             case EMAIL_TAKEN, ANALYSIS_RUNNING -> HttpStatus.CONFLICT;
             case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case NOT_CONFIGURED -> HttpStatus.SERVICE_UNAVAILABLE;
+            case NOT_CONFIGURED, EMAIL_NOT_SENT -> HttpStatus.SERVICE_UNAVAILABLE;
         };
         return error(status, e.kind().name(), e.getMessage());
     }
@@ -60,6 +61,12 @@ class ApiErrors {
         return forStatus(HttpStatus.BAD_REQUEST);
     }
 
+    /** Stopped by the server before the file was read entirely (see spring.servlet.multipart). */
+    @ExceptionHandler
+    ResponseEntity<ErrorResponse> fileTooLarge(MaxUploadSizeExceededException e) {
+        return error(HttpStatus.CONTENT_TOO_LARGE, "TOO_LARGE", "Ce fichier dépasse 2 Mo.");
+    }
+
     /** Normally answered by Spring Security, before the controllers. Here for a check made inside one. */
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ErrorResponse> unauthenticated() {
@@ -78,7 +85,7 @@ class ApiErrors {
         return forStatus(HttpStatus.NOT_FOUND);
     }
 
-    /** As in the Next.js API: no body. */
+    /** No body. */
     @ExceptionHandler
     ResponseEntity<Void> wrongMethod(HttpRequestMethodNotSupportedException e) {
         return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders()).build();
@@ -105,7 +112,7 @@ class ApiErrors {
         };
     }
 
-    /** Same presentation as Zod in the Next.js API. */
+    /** One line per refused field, for developers: the pages show a simpler message. */
     static String line(String field, String message) {
         return "✖ " + message + "\n  → at " + field;
     }

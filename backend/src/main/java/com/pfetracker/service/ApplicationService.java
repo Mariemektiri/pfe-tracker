@@ -27,7 +27,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Same rules as src/lib/data/applications.ts. */
+/** The rules of an application: dates filled in by a change of status, history, follow-ups. */
 @Service
 @Transactional(readOnly = true)
 public class ApplicationService {

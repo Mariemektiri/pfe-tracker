@@ -12,14 +12,14 @@ import {
   primaryButton,
   secondaryButton,
 } from "@/components/ui";
-import { type CvVersionCreate, cvVersionCreateSchema } from "@/lib/schemas";
+import { type CvVersionInput, cvVersionCreateSchema } from "@/lib/schemas";
 import { runAction } from "../applications/run-action";
 import { createCvAction, deleteCvAction, updateCvAction } from "./actions";
 
 export function CvForm({
   cv,
 }: {
-  cv?: { id: string; values: CvVersionCreate };
+  cv?: { id: string; values: CvVersionInput };
 }) {
   const router = useRouter();
   const {
@@ -28,12 +28,12 @@ export function CvForm({
     reset,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<CvVersionCreate>({
+  } = useForm<CvVersionInput>({
     defaultValues: cv?.values ?? { name: "", content: "" },
     resolver: zodResolver(cvVersionCreateSchema, undefined, { raw: true }),
   });
 
-  async function save(values: CvVersionCreate) {
+  async function save(values: CvVersionInput) {
     const result = await runAction(() =>
       cv ? updateCvAction(cv.id, values) : createCvAction(values),
     );

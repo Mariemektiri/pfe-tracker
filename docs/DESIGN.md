@@ -8,14 +8,14 @@ Ce document décrit la première version. Les points marqués **À confirmer** s
 
 | Brique | Choix | Pourquoi |
 |---|---|---|
-| Application | Next.js 16 (App Router), TypeScript | Pages et API dans un seul projet, donc un seul déploiement. Les pages lisent la base côté serveur, sans appel HTTP intermédiaire. |
+| Site | Next.js 16 (App Router), TypeScript | Les pages sont préparées côté serveur, avec les données de l'API. |
+| API | Spring Boot 4.1, Java 17 | Toutes les règles, la sécurité et l'accès à la base sont au même endroit, séparés de l'affichage. Le passage de Next.js à Spring est raconté dans [MIGRATION.md](MIGRATION.md). |
 | Style | Tailwind CSS 4 | Pas de feuilles de style à maintenir séparément. |
 | Icônes | `lucide-react` | Un seul style de dessin, et seules les icônes utilisées sont envoyées au navigateur. |
 | Base | PostgreSQL, hébergé sur Neon | Les données sont relationnelles : un utilisateur a des candidatures, une candidature a des entretiens. |
-| ORM | Prisma 7.10.1, version figée | Types TypeScript générés depuis le schéma et migrations versionnées. `prisma@latest` pointe vers une release candidate de la version 8, que nous évitons. |
-| Connexion à la base | `@prisma/adapter-pg` | Prisma 7 demande un adaptateur. Celui-ci fonctionne avec Neon et avec un PostgreSQL local. |
-| Authentification | Auth.js v5 (`next-auth@beta`) | Conçue pour l'App Router. Encore publiée en bêta, donc version figée : 5.0.0-beta.32. |
-| Hébergement | Vercel | Déploiement direct de Next.js. |
+| Accès à la base | Hibernate, et Flyway pour les migrations | Hibernate transforme les lignes en objets. Seul Flyway modifie les tables. |
+| Authentification | Spring Security | Mot de passe, Google et jetons signés, sans service supplémentaire. |
+| Hébergement | Vercel pour le site. Pour l'API : Fly.io proposé, pas encore en place | Déploiement direct de Next.js. L'API, elle, doit rester allumée. |
 
 ## 2. Modèle de données
 
@@ -46,7 +46,7 @@ Le code est en anglais et l'interface en français. Les identifiants sont des `c
 | sessionVersion | Int | Augmenter ce nombre coupe toutes les sessions ouvertes (voir la section 6) |
 | createdAt, updatedAt | DateTime | |
 
-La table `Account`, imposée par Auth.js, contient le lien avec le compte Google. Il n'y a pas de table `Session` (voir la section 6).
+La table `Account` contient le lien avec le compte Google. Il n'y a pas de table `Session` (voir la section 6).
 
 ### Application (candidature)
 
@@ -139,9 +139,17 @@ Une analyse n'est jamais modifiée. Elle est supprimée avec sa candidature, mai
 
 | Champ | Type | Remarque |
 |---|---|---|
-| key | String | Empreinte de l'adresse e-mail ou IP : ni l'une ni l'autre n'est lisible dans la base |
+| key | String | Empreinte de l'adresse e-mail, de l'adresse IP ou de l'id : ni l'une ni l'autre n'est lisible dans la base |
 | count | Int | Nombre de tentatives |
-| resetAt | DateTime | Fin de la période. Les compteurs expirés sont effacés par la tâche des rappels. |
+| resetAt | DateTime | Fin de la période. Les compteurs expirés sont effacés chaque heure. |
+
+### Tables de l'API
+
+| Table | Rôle |
+|---|---|
+| CvAnalysisJob | Analyse IA en cours ou terminée depuis moins d'un jour |
+| AnalysisQuota | Compteurs des analyses, gérés par Bucket4j |
+| SentReminder | Une ligne par utilisateur et par jour : un seul rappel envoyé |
 
 ### Suppressions et index
 
@@ -229,27 +237,31 @@ Les couleurs sont définies une seule fois, dans `src/app/globals.css`, en versi
 
 Les boutons, champs et cartes partagent les styles de `src/components/ui.ts`.
 
-## 5. Routes API
+## 5. Site et API
 
-| Méthode et route | Rôle |
+```text
+Navigateur ──► Next.js ──► API Spring Boot ──► PostgreSQL
+               pages, Server Actions           règles, sécurité
+               relais /api/*
+```
+
+**Le navigateur ne parle qu'à Next.js.** Vercel et l'hébergeur de l'API sont deux sites différents : des cookies posés directement par l'API seraient des cookies tiers, que les navigateurs bloquent ou limitent. Grâce au relais, ils appartiennent à notre site.
+
+| Fichier | Rôle |
 |---|---|
-| `GET, POST /api/auth/[...nextauth]` | Gérée par Auth.js |
-| `GET /api/applications` | Liste, sans les textes longs (`offerText`, `notes`). Filtres : `status`, `q`, `followUpDue=true`. Tri : `sort`. |
-| `POST /api/applications` | Créer une candidature |
-| `GET, PATCH, DELETE /api/applications/[id]` | Lire, modifier, supprimer |
-| `GET, POST /api/applications/[id]/interviews` | Lister ou ajouter les entretiens d'une candidature |
-| `GET /api/applications/[id]/cv` | Afficher le PDF envoyé |
-| `PATCH, DELETE /api/interviews/[id]` | Modifier ou supprimer un entretien |
-| `GET, POST /api/cv-versions` | Lister ou créer |
-| `GET, PATCH, DELETE /api/cv-versions/[id]` | Lire, modifier, supprimer |
-| `GET /api/me/export` | Télécharger toutes ses données en JSON |
-| `GET /api/cron/reminders` | Envoie les rappels du jour. Appelée par Vercel, protégée par `CRON_SECRET`. |
+| `src/lib/backend.ts` | Seul fichier qui connaît l'adresse de l'API (`API_URL`). Transmet les cookies et l'adresse IP du visiteur. |
+| `src/lib/api.ts` | Client des pages et des Server Actions. Une réponse 401 mène à `/login`. |
+| `src/lib/data/` | Une fonction par lecture : appelle l'API et rend des objets typés |
+| `src/app/api/[...path]/route.ts` | Relais pour les appels venant du navigateur : état d'une analyse, PDF, export, connexion Google |
+| `src/lib/browser-api.ts` | Client du navigateur, avec les cookies (`credentials: "include"`). Une réponse 401 mène à `/login`. |
 
-- Les pages lisent la base côté serveur. **L'interface écrit avec des Server Actions** : les types sont vérifiés du formulaire jusqu'à la base, et la page se met à jour sans code supplémentaire.
-- Les routes API restent disponibles pour d'autres clients. Elles partagent avec les Server Actions la couche `src/lib/data` et les schémas Zod, donc les mêmes règles.
+La liste des routes est dans [backend/README.md](../backend/README.md).
+
+- **L'interface écrit avec des Server Actions**, qui appellent l'API : la page se met à jour sans code supplémentaire.
 - `PATCH` plutôt que `PUT` : changer un statut n'oblige pas à renvoyer toute la candidature.
-- Chaque entrée est validée avec Zod.
-- Les erreurs ont la forme `{ "error": { "code", "message" } }` avec les codes 400 (entrée invalide), 401 (non connecté), 404 (introuvable), 413 (trop volumineux) et 429 (trop de demandes).
+- **Chaque entrée est validée par l'API.** Les formulaires appliquent les mêmes règles avec Zod, pour un message immédiat.
+- Les erreurs ont la forme `{ "error": { "code", "message" } }`.
+- **Si l'API est arrêtée**, les pages affichent une erreur et les formulaires un message. Les cookies sont gardés : l'utilisateur est toujours connecté quand elle revient.
 
 ## 6. Authentification et sécurité
 
@@ -280,7 +292,8 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 - **La tentative est comptée avant de vérifier le mot de passe**, en une seule requête SQL : des essais simultanés n'échappent pas au comptage.
 - **Une connexion réussie ne compte pas.** Le message est le même que le compte existe ou non.
 - L'adresse IP vient des en-têtes fixés par Vercel. Sur un autre hébergement, le serveur placé devant l'application doit les remplacer, sinon un attaquant peut les inventer.
-- Les compteurs sont dans PostgreSQL : sur Vercel, les instances ne partagent pas leur mémoire.
+- Next.js transmet cette adresse à l'API avec un secret partagé (`PROXY_SECRET`). Sans lui, l'API l'ignore.
+- Les compteurs sont dans PostgreSQL : un redémarrage de l'API ne les remet pas à zéro.
 
 ### Mot de passe oublié
 
@@ -289,7 +302,7 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 - **Changer le mot de passe déconnecte tous les appareils**, y compris celui d'un éventuel intrus.
 - **Compte Google** : la même page permet de lui ajouter un mot de passe.
 - L'adresse est aussi confirmée, puisque la personne a reçu l'e-mail.
-- **En développement**, sans Resend, le lien est affiché dans le terminal.
+- **En développement**, l'e-mail arrive dans une fausse boîte, sur `http://localhost:8025`.
 
 ### Confirmation de l'adresse e-mail
 
@@ -299,39 +312,44 @@ La liste complète des mesures de protection est dans [SECURITY.md](SECURITY.md)
 - **L'e-mail ne contient aucun texte saisi à l'inscription** : il pourrait servir à envoyer un message à une autre personne.
 - **Renvoi** : une fois toutes les 5 minutes, ou tout de suite si l'envoi a échoué.
 - **Google** : l'adresse est considérée comme confirmée, car Google l'a déjà vérifiée.
-- **En développement**, sans Resend, le lien est affiché dans le terminal.
+- **En développement**, l'e-mail arrive dans une fausse boîte, sur `http://localhost:8025`.
 
 ### Démonstration
 
 Un recruteur peut essayer l'application sans s'inscrire, depuis l'accueil ou la page de connexion.
 
 - **Un compte par visiteur, et non un compte partagé.** Avec un mot de passe public, n'importe qui pourrait vider ou salir les données que voit le suivant, et se déconnecter couperait la session de tout le monde.
-- **Données fictives** (`src/lib/demo-data.ts`) : 10 candidatures couvrant tous les statuts, des entretiens, deux versions de CV, deux PDF envoyés et une analyse. Les dates sont calculées à partir du jour de la visite.
-- **Durée** : le compte et ses données sont supprimés après 24 heures, par la tâche horaire ou à la création de la démonstration suivante.
+- **Données fictives** (`backend/src/main/resources/demo/demo.json`) : 10 candidatures couvrant tous les statuts, des entretiens, deux versions de CV, deux PDF envoyés et une analyse. Les dates sont calculées à partir du jour de la visite.
+- **Durée** : le compte et ses données sont supprimés après 24 heures, par la tâche horaire.
 - **Analyse IA désactivée** : elle est payante, et des visiteurs anonymes épuiseraient le quota commun. Un exemple rédigé à la main est affiché, et présenté comme tel.
 - **Ajout de PDF désactivé** : des visiteurs anonymes pourraient remplir la base.
 - **Aucun e-mail** : l'adresse se termine par `.invalid`, un domaine réservé qui n'existe pas.
 
 ### Session
 
-La session est un **JWT chiffré dans un cookie**. Auth.js ne prend pas en charge les sessions en base pour la connexion par mot de passe.
+La session tient dans **deux JWT signés par l'API**, chacun dans un cookie `HttpOnly` (illisible en JavaScript), `Secure` et `SameSite=Lax` (non envoyé avec les requêtes d'écriture venant d'un autre site).
 
-1. À la connexion, le serveur crée un jeton contenant l'id, le nom, l'e-mail et la version de session (`sessionVersion`) de l'utilisateur, puis le chiffre avec `AUTH_SECRET`.
-2. Le navigateur le garde dans un cookie `HttpOnly` (illisible en JavaScript), `SameSite=Lax` (non envoyé avec les requêtes d'écriture venant d'un autre site) et `Secure` en HTTPS.
-3. À chaque requête, le proxy déchiffre le cookie, sans lire la base. La page, la route API ou la Server Action compare ensuite la version du cookie à celle de la base : si elles diffèrent, la session est refusée.
+| Cookie | Durée | Usage |
+|---|---|---|
+| `__Host-access_token` | 15 minutes | Ouvre l'API |
+| `__Host-refresh_token` | 7 jours, relancés à chaque renouvellement | Sert seulement à obtenir deux nouveaux jetons |
+
+1. À la connexion, l'API crée les jetons. Ils contiennent l'id de l'utilisateur et sa version de session (`sessionVersion`), ni nom ni e-mail : un JWT est signé, pas chiffré.
+2. À chaque requête, l'API vérifie la signature, puis compare la version du jeton à celle de la base. Si elles diffèrent, la session est refusée.
+3. Avant chaque page, Server Action ou appel `/api/*`, `src/proxy.ts` regarde le jeton d'accès. S'il manque ou expire dans moins de 30 secondes, il en demande un nouveau. L'utilisateur ne voit rien.
 4. La session expire après 7 jours sans activité.
 
-**Révocation** : changer de mot de passe ou se déconnecter augmente `sessionVersion`, ce qui coupe toutes les sessions de l'utilisateur, sur tous ses appareils. En contrepartie, chaque page fait une petite lecture de plus en base. Changer `AUTH_SECRET` déconnecte tout le monde.
+**Révocation** : changer de mot de passe ou se déconnecter augmente `sessionVersion`, ce qui coupe toutes les sessions de l'utilisateur, sur tous ses appareils. En contrepartie, chaque requête fait une petite lecture de plus en base. Changer `AUTH_SECRET` déconnecte tout le monde.
 
 La déconnexion recharge toute la page : Next.js garde en mémoire les dernières pages visitées, et un brouillon ne doit pas rester visible pour l'utilisateur suivant.
 
 ### Trois niveaux de protection
 
-| Niveau | Fichier | Rôle |
+| Niveau | Où | Rôle |
 |---|---|---|
-| Proxy | `src/proxy.ts` | Redirige vers `/login`, ou répond 401 sur l'API. Tout est privé sauf `/`, `/login`, `/forgot-password`, `/reset-password`, `/verify-email`, `/api/auth/*` et `/api/cron/*` (protégé par `CRON_SECRET`). Next.js 16 a renommé `middleware` en `proxy`. |
-| Route API et Server Action | `src/lib/api.ts`, `src/lib/session.ts` | `withUser` ou `requireUser` vérifie de nouveau la session et fournit l'id de l'utilisateur. |
-| Données | `src/lib/data/` | Chaque requête SQL filtre par `userId`. |
+| Proxy de Next.js | `src/proxy.ts` | Redirige vers `/login`. Toutes les pages sont privées sauf `/`, `/login`, `/forgot-password`, `/reset-password` et `/verify-email`. Next.js 16 a renommé `middleware` en `proxy`. |
+| Sécurité de l'API | `SecurityConfig` | Répond 401 sans session valable. Toute route est privée, sauf celles de connexion et le contrôle de santé. |
+| Données | Services et repositories | Chaque requête SQL sur les données d'un utilisateur filtre par `userId`. |
 
 Le troisième niveau bloque les attaques IDOR, où un utilisateur connecté remplace un id dans l'URL :
 
@@ -340,9 +358,9 @@ Le troisième niveau bloque les attaques IDOR, où un utilisateur connecté remp
 - Un entretien est filtré par le propriétaire de sa candidature.
 - **L'objet d'un autre utilisateur renvoie 404**, et non 403, pour ne pas révéler qu'il existe.
 
-`npm run test:security` vérifie ces règles avec deux utilisateurs, et qu'aucune route API ou Server Action n'oublie de vérifier la session. Il couvre aussi la limite de tentatives et la coupure des sessions.
+`OwnershipTest` appelle chaque route qui contient un id avec un second compte, et échoue si une nouvelle route n'est pas dans sa liste. `npm run test:security` vérifie le résultat à travers le site.
 
-Les secrets restent côté serveur : aucune variable secrète ne porte le préfixe `NEXT_PUBLIC_`.
+Les secrets restent côté serveur : aucune variable secrète ne porte le préfixe `NEXT_PUBLIC_`. Next.js n'en connaît qu'un, `PROXY_SECRET`.
 
 ### Rappel quotidien
 
@@ -350,12 +368,10 @@ Chaque utilisateur reçoit son rappel vers 7 h, dans son fuseau horaire.
 
 - **Contenu** : relances du jour, relances en retard et entretiens du lendemain. Une relance en retard revient chaque jour jusqu'à ce qu'elle soit faite, déplacée ou effacée. Sans rien à signaler, aucun e-mail ne part.
 - **Destinataires** : adresse confirmée et rappel activé dans `/settings`. Chaque rappel contient un lien vers ce réglage.
-- **Déclenchement** : l'offre gratuite de Vercel refuse une tâche répétée dans la journée, mais accepte 100 tâches quotidiennes. `vercel.json` en contient donc 24, une par heure UTC, qui appellent toutes `/api/cron/reminders`. À chaque appel, la route n'écrit qu'aux utilisateurs pour qui l'heure commencée est 7 h.
-- **Précision** : avec l'offre gratuite, l'appel arrive à un moment quelconque de l'heure, donc entre 7 h et 8 h. Dans les fuseaux décalés de 30 ou 45 minutes (Inde, Népal), le rappel peut arriver jusque vers 8 h 45.
-- **Protection** : la route exige `Authorization: Bearer <CRON_SECRET>`, que Vercel ajoute. Sans secret configuré, elle reste fermée.
-- **Pas de doublon** : Vercel peut déclencher deux fois la même tâche. Une clé par utilisateur et par jour empêche Resend d'envoyer deux fois le rappel.
-- **Échecs** : un envoi refusé n'arrête pas les autres. La route répond alors 500, visible dans Vercel. Vercel ne relance pas une tâche échouée : les relances reviennent le lendemain comme étant en retard, mais le rappel d'un entretien est perdu.
-- **Isolation** : `src/lib/data/reminders.ts` est le seul fichier qui lit les données de tous les utilisateurs. Il passe par le propriétaire de chaque candidature.
+- **Déclenchement** : une tâche de l'API tourne chaque heure, à la cinquième minute. Elle n'écrit qu'aux utilisateurs pour qui il est entre 7 h et 8 h. L'API doit donc rester allumée.
+- **Pas de doublon** : une ligne par utilisateur et par jour est écrite dans `SentReminder` avant l'envoi. Deux serveurs ne peuvent pas envoyer le même rappel.
+- **Échecs** : un envoi refusé n'arrête pas les autres. Si le rappel du jour est perdu, les relances reviennent le lendemain comme étant en retard, mais pas le rappel d'un entretien.
+- **Isolation** : `ReminderRepository` est le seul à lire les relances et les entretiens de tous les utilisateurs. Il passe par le propriétaire de chaque candidature.
 
 ### Fuseau horaire
 
@@ -367,9 +383,10 @@ Chaque utilisateur reçoit son rappel vers 7 h, dans son fuseau horaire.
 ## 7. Analyse IA du CV
 
 1. Sur une candidature, l'utilisateur choisit une version de son CV et colle le texte de l'offre.
-2. Une Server Action envoie ces deux textes à l'API Claude (`src/lib/cv-analysis.ts`). La clé `ANTHROPIC_API_KEY` ne quitte jamais le serveur.
-3. La réponse est contrôlée, enregistrée, puis affichée : compétences mises en avant, compétences absentes ou peu visibles, titre et profil proposés, 5 questions d'entretien.
-4. L'utilisateur modifie lui-même son CV. L'application ne le change jamais à sa place.
+2. L'API crée une tâche et répond aussitôt. La tâche envoie ces deux textes à Claude (`CvAnalyzer`). La clé `ANTHROPIC_API_KEY` ne quitte jamais l'API.
+3. La page demande l'état de la tâche toutes les 3 secondes. On peut la quitter : l'analyse continue et apparaît dans la candidature.
+4. La réponse est contrôlée, enregistrée, puis affichée : compétences mises en avant, compétences absentes ou peu visibles, titre et profil proposés, 5 questions d'entretien.
+5. L'utilisateur modifie lui-même son CV. L'application ne le change jamais à sa place.
 
 ### Ne jamais inventer
 
@@ -377,51 +394,46 @@ La consigne seule ne garantit rien. Il y a donc quatre protections :
 
 - **Le prompt système** interdit d'ajouter, de déduire ou d'exagérer, et demande d'écrire « [à compléter : …] » quand une information manque.
 - **L'IA cite le CV** : chaque compétence trouvée et chaque proposition s'appuie sur des extraits exacts.
-- **Le serveur vérifie ces extraits** (`src/lib/cv-analysis-result.ts`). Un extrait introuvable dans le CV est signalé en rouge. Ce contrôle porte sur l'extrait, pas sur la phrase proposée : une proposition peut encore mal interpréter un extrait exact.
+- **Le serveur vérifie ces extraits** (`CvQuotes`). Un extrait introuvable dans le CV est signalé en rouge. Ce contrôle porte sur l'extrait, pas sur la phrase proposée : une proposition peut encore mal interpréter un extrait exact.
 - **Un rappel** s'affiche avant l'analyse et sur chaque résultat.
 
 ### Autres règles
 
 - **Les documents sont des données** : le CV et l'offre sont envoyés comme deux documents séparés, et le prompt demande d'ignorer les instructions qu'ils contiennent.
-- **Le format de la réponse est imposé** par un schéma Zod, puis vérifié de nouveau à la réception.
-- **Limite** : 5 analyses par utilisateur et 200 pour toute l'application, par période de 24 heures (`src/lib/rate-limit.ts`). Une panne technique rend l'essai. Supprimer une candidature ne remet pas le compteur à zéro.
+- **Le format de la réponse est imposé** par un schéma, puis vérifié de nouveau à la réception.
+- **Limite** : 5 analyses par utilisateur et 200 pour toute l'application, par période de 24 heures (`AnalysisQuota`). Une panne technique rend l'essai. Supprimer une candidature ne remet pas le compteur à zéro.
 - **Données personnelles** : l'interface indique que les textes sont envoyés à Anthropic. Ni le nom du compte ni son adresse e-mail ne sont envoyés, et les journaux ne contiennent ni CV ni offre.
 - **Modèle** : `claude-haiku-5-5`, choisi pour son faible coût. Il se change avec la constante `MODEL`. Un filtre de sécurité peut refuser une offre, par exemple en cybersécurité : l'utilisateur voit alors un message. Le modèle utilisé est enregistré avec chaque analyse.
-- **Durée** : la page autorise 180 secondes (`maxDuration`), et l'appel s'arrête à 170 pour pouvoir afficher un message.
+- **Durée** : l'appel à Claude s'arrête après 170 secondes. Deux analyses tournent à la fois. Une tâche interrompue par un redémarrage échoue après 10 minutes, et l'essai est rendu.
 
 ## 8. Base de données et environnements
 
-Neon fournit deux adresses pour une même base :
+Seule l'API se connecte à la base, avec l'adresse **directe** de Neon (sans `-pooler`) et un petit groupe de 5 connexions.
 
-| Variable | Usage |
+| Fichier | Contenu |
 |---|---|
-| `DATABASE_URL` | Connexion *poolée*, utilisée par l'application. Sur Vercel, de nombreuses instances peuvent ouvrir des connexions en même temps : le pool évite de saturer PostgreSQL. |
-| `DIRECT_URL` | Connexion directe, utilisée par les migrations Prisma. |
-
-La liste complète des variables est dans `.env.example`. Le vrai fichier `.env` n'est jamais versionné.
-
-En développement sans Neon, `npx prisma dev` fournit un PostgreSQL local : son adresse sert pour les deux variables. Les migrations utilisent aussi `SHADOW_DATABASE_URL` dans ce cas.
-
-Les migrations sont dans `prisma/migrations` : `npm run db:migrate` en développement, `npm run db:deploy` en production. Les déploiements de préversion doivent utiliser une autre base (ou branche Neon) que la production.
+| `.env.example` | Les deux variables du site : `API_URL` et `PROXY_SECRET`. Le vrai fichier `.env` n'est jamais versionné. |
+| `backend/README.md` | Les variables de l'API |
+| `backend/docker-compose.yml` | PostgreSQL et une fausse boîte e-mail, pour le développement |
+| `backend/src/main/resources/db/migration` | Les migrations Flyway, appliquées au démarrage de l'API |
 
 ### Mise en ligne
 
 Les étapes et les variables sont expliquées dans [DEPLOYMENT.md](DEPLOYMENT.md).
 
-- **Les migrations font partie de la construction** (`buildCommand` dans `vercel.json`) : le site n'est jamais publié avec une base en retard. Si une migration échoue, l'ancienne version reste en ligne.
-- **L'application et la base sont dans la même ville** (Francfort), car une page fait plusieurs lectures en base.
+- **L'API d'abord, le site ensuite** : les migrations s'appliquent à son démarrage, et elles ne font qu'ajouter.
+- **Le site, l'API et la base doivent être dans la même ville** (Francfort), car une page fait plusieurs appels.
 
 ### Tests
 
 | Niveau | Outil | Ce qui est vérifié |
 |---|---|---|
-| Unitaire (`tests/unit`) | Vitest | Validation, statistiques, contrôle d'accès, dates, données de démonstration. Sans base ni serveur. |
-| Sécurité (`tests/security.test.ts`) | Node.js | Les mêmes règles d'accès sur l'application lancée, avec une vraie base |
+| API (`backend/src/test`) | JUnit, avec un vrai PostgreSQL dans Docker | Règles, validation, contrôle d'accès, connexion, e-mails, analyse avec un faux Claude |
+| Unitaire (`tests/unit`) | Vitest | Validation des formulaires, dates, client de l'API. Rien à démarrer. |
+| Sécurité (`tests/security.test.ts`) | Node.js | Les règles d'accès à travers le site et l'API lancés |
 | Bout en bout (`tests/e2e`) | Playwright | Inscription, candidature, statut Entretien, ajout d'un entretien ; puis le parcours de la démonstration |
 
-- **Le contrôle d'accès est testé deux fois.** Le test unitaire appelle chaque fonction de données avec l'objet d'un autre et vérifie que la requête est limitée à l'utilisateur. Il échoue si une nouvelle fonction n'y est pas ajoutée. Le test de sécurité vérifie le résultat réel.
-- **GitHub Actions** lance tout à chaque push, avec un PostgreSQL neuf et des secrets créés pour l'occasion. Aucun secret n'est enregistré dans GitHub.
-- **Les tests navigateur passent l'un après l'autre** : la base locale de `npx prisma dev` se bloque parfois avec des accès simultanés.
+**GitHub Actions** lance tout à chaque push, avec un PostgreSQL neuf, la vraie API et des secrets créés pour l'occasion. Aucun secret n'est enregistré dans GitHub.
 
 ## 9. Hors périmètre de la v1
 
@@ -439,3 +451,4 @@ Les étapes et les variables sont expliquées dans [DEPLOYMENT.md](DEPLOYMENT.md
 5. Versions du CV
 6. Analyse du CV par l'IA
 7. Déploiement sur Vercel et Neon
+8. Passage à l'API Spring Boot

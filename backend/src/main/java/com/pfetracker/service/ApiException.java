@@ -6,13 +6,16 @@ public class ApiException extends RuntimeException {
     public enum Kind {
         NOT_FOUND,
         INVALID_INPUT,
+        INVALID_FILE,
+        INVALID_LINK,
         INVALID_CREDENTIALS,
         UNAUTHENTICATED,
         EMAIL_TAKEN,
         TOO_MANY_REQUESTS,
         FORBIDDEN,
         ANALYSIS_RUNNING,
-        NOT_CONFIGURED
+        NOT_CONFIGURED,
+        EMAIL_NOT_SENT
     }
 
     private final Kind kind;

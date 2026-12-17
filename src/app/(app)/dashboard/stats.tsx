@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusDot } from "@/components/status-badge";
 import { card, mutedText } from "@/components/ui";
 import { STATUSES } from "@/lib/application-status";
-import type { ApplicationStats } from "@/lib/stats";
+import type { ApplicationStats } from "@/lib/types";
 
 const plural = (count: number) => (count > 1 ? "s" : "");
 

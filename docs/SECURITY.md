@@ -2,50 +2,56 @@
 
 PFE Tracker contient des données personnelles : CV, candidatures, notes, contacts et adresses e-mail. Ce document liste chaque mesure de protection, la raison de sa présence et le fichier concerné. La dernière partie indique ce qui n'est pas couvert.
 
+**L'API Spring Boot décide de tout** : session, droits, validation. Next.js affiche les pages et transmet les requêtes. Les classes Java citées sont dans `backend/src/main/java/com/pfetracker`.
+
 ## 1. Accès aux données
 
 | Mesure | Pourquoi | Où |
 |---|---|---|
-| Tout est privé, sauf une courte liste d'adresses | Une nouvelle page est protégée même si on oublie d'y penser | `src/proxy.ts` |
-| Chaque page, route API et Server Action vérifie la session | Le proxy est un premier filtre, il ne doit pas être le seul | `src/lib/session.ts`, `src/lib/api.ts` |
-| Chaque requête SQL filtre par propriétaire | Empêche de lire la candidature d'un autre en changeant l'identifiant dans l'adresse (attaque IDOR) | `src/lib/data/` |
-| L'objet d'un autre utilisateur répond 404 | Une réponse 403 révélerait qu'il existe | `src/lib/api.ts` |
-| Chaque visiteur de la démonstration a son propre compte temporaire | Un compte partagé laisserait chacun lire ou effacer ce que les autres y écrivent | `src/lib/data/demo.ts` |
-| La route des rappels exige `CRON_SECRET` | Sans cela, n'importe qui pourrait déclencher l'envoi des e-mails | `src/app/api/cron/reminders/route.ts` |
+| Tout est privé, sauf une courte liste d'adresses | Une nouvelle page ou une nouvelle route est protégée même si on oublie d'y penser | `src/proxy.ts`, `security/SecurityConfig` |
+| L'API vérifie la session à chaque requête | Le proxy de Next.js est un premier filtre, il ne doit pas être le seul | `security/UserAuthenticationConverter` |
+| Chaque page privée demande la session | Rien ne s'affiche avant la réponse de l'API | `src/lib/session.ts` |
+| Chaque requête SQL filtre par propriétaire | Empêche de lire la candidature d'un autre en changeant l'identifiant dans l'adresse (attaque IDOR) | `service`, `repository` |
+| L'objet d'un autre utilisateur répond 404 | Une réponse 403 révélerait qu'il existe | `service/ApiException` |
+| Chaque visiteur de la démonstration a son propre compte temporaire | Un compte partagé laisserait chacun lire ou effacer ce que les autres y écrivent | `demo/DemoService` |
+| Les rappels partent d'une tâche interne à l'API | Aucune adresse publique ne permet de déclencher l'envoi des e-mails | `job/ScheduledJobs` |
+| Le relais `/api/*` ne transmet que les cookies et quelques en-têtes choisis | Un visiteur ne peut pas envoyer à l'API les en-têtes réservés à Next.js | `src/app/api/[...path]/route.ts`, `src/lib/backend.ts` |
 
 ## 2. Connexion et sessions
 
 | Mesure | Pourquoi | Où |
 |---|---|---|
-| Mots de passe hachés avec bcrypt (coût 12), 12 caractères minimum | Si la base est volée, les mots de passe ne sont pas lisibles et sont longs à deviner | `src/lib/password.ts` |
-| Cookie `HttpOnly`, `SameSite=Lax`, et `Secure` en HTTPS | Le cookie est illisible en JavaScript et n'accompagne pas les requêtes d'écriture venant d'un autre site (attaque CSRF) | Auth.js |
-| Se déconnecter coupe la session en base, sur tous les appareils | Effacer le cookie ne suffit pas : un autre onglet en cours de chargement peut le remettre, et l'utilisateur resterait connecté | `src/app/(app)/logout-action.ts` |
-| Changer de mot de passe coupe toutes les sessions | Un intrus déjà connecté doit perdre son accès | `src/lib/reset-password.ts` |
-| Même message pour un e-mail inconnu et un mot de passe faux, avec une durée comparable | Ne pas révéler qui a un compte | `src/auth.ts` |
-| Liens reçus par e-mail signés et à durée limitée. Celui du mot de passe ne sert qu'une fois. | Un lien modifié, ancien ou déjà utilisé ne vaut rien | `src/lib/signed-token.ts` |
-| Les jetons Google ne sont pas enregistrés | L'application ne s'en sert pas : les garder serait un risque inutile | `src/auth.ts` |
+| Mots de passe hachés avec bcrypt (coût 12), 12 caractères minimum | Si la base est volée, les mots de passe ne sont pas lisibles et sont longs à deviner | `security/SecurityConfig`, `dto/validation/NewPassword` |
+| Jetons dans des cookies `HttpOnly`, `Secure`, `SameSite=Lax` | Ils sont illisibles en JavaScript et n'accompagnent pas les requêtes d'écriture venant d'un autre site (attaque CSRF) | `security/AuthCookies` |
+| Cookies posés par notre propre site, grâce au relais | Des cookies venant d'un autre site seraient bloqués ou limités par les navigateurs | `src/app/api/[...path]/route.ts` |
+| Jeton d'accès de 15 minutes, renouvelé avec un second jeton de 7 jours | Un jeton d'accès volé sert peu de temps | `security/TokenService`, `src/proxy.ts` |
+| Écriture refusée si l'en-tête `Origin` désigne un autre site (CORS) | Deuxième barrière contre les requêtes envoyées par un autre site | `security/SecurityConfig` |
+| Se déconnecter coupe la session en base, sur tous les appareils | Effacer le cookie ne suffit pas : un autre onglet en cours de chargement peut le remettre, et l'utilisateur resterait connecté | `service/AuthService`, `src/app/(app)/logout-action.ts` |
+| Changer de mot de passe coupe toutes les sessions | Un intrus déjà connecté doit perdre son accès | `service/EmailLinkService` |
+| Même message pour un e-mail inconnu et un mot de passe faux, avec une durée comparable | Ne pas révéler qui a un compte | `service/AuthService` |
+| Liens reçus par e-mail signés et à durée limitée. Celui du mot de passe ne sert qu'une fois. | Un lien modifié, ancien ou déjà utilisé ne vaut rien | `security/SignedLinks` |
+| Les jetons Google ne sont pas enregistrés | L'application ne s'en sert pas : les garder serait un risque inutile | `security/NoAuthorizedClients` |
 
 ## 3. Validation des entrées
 
-Tout ce qui vient du navigateur peut être modifié par un attaquant. La validation du formulaire aide l'utilisateur ; **seule celle du serveur protège**.
+Tout ce qui vient du navigateur peut être modifié par un attaquant. La validation du formulaire aide l'utilisateur ; **seule celle de l'API protège**.
 
 | Entrée | Contrôle |
 |---|---|
-| Corps des routes API et données des Server Actions | Schémas Zod de `src/lib/schemas.ts` |
-| Identifiants dans les adresses | Forme vérifiée dans `withUser` pour l'API et dans `readIds` pour les pages |
-| Filtres, recherche et paramètres des adresses | Schémas Zod. Une valeur invalide est refusée ou ignorée. |
-| Formulaires de connexion, d'inscription et de mot de passe | Schémas Zod |
+| Corps des requêtes, formulaires de connexion et de mot de passe compris | Objets de `dto/request` et règles de `dto/validation`. Les formulaires ont les mêmes règles avec Zod (`src/lib/schemas.ts`), pour un message immédiat. |
+| Identifiants dans les adresses | L'API répond 404 si l'objet n'existe pas ou n'appartient pas à l'utilisateur. Next.js vérifie aussi leur forme (`readIds`, `apiPath`), pour qu'un identifiant ne puisse pas viser une autre route. |
+| Filtres, recherche et paramètres des adresses | Une valeur invalide est refusée par l'API, ou ignorée par la page |
 | PDF du CV envoyé | 2 Mo maximum, premiers octets d'un PDF, nom de fichier nettoyé. Le contenu n'est pas analysé. |
-| Réponse de l'IA | Schéma Zod, puis vérification des extraits du CV |
+| Réponse de l'IA | Format imposé et contrôlé, puis vérification des extraits du CV |
 
 Règles appliquées :
 
 - **Champs inconnus refusés** : on ne peut pas ajouter `userId` pour écrire chez quelqu'un d'autre.
-- **Longueurs limitées, et taille des requêtes aussi** (1 Mo pour l'API, 2,2 Mo pour les formulaires à cause du PDF) : évite de remplir la mémoire ou la base.
+- **Longueurs limitées, et taille des requêtes aussi** (1 Mo en JSON, 2,1 Mo environ pour l'envoi d'un PDF) : évite de remplir la mémoire ou la base.
 - **Octet nul et années absurdes refusés** : PostgreSQL les rejette, ce qui provoquait des erreurs 500.
 - **Liens d'offre en `http` ou `https` seulement** : un lien `javascript:` exécuterait du code au clic.
 - **Redirection après connexion limitée au site** : un lien piégé ne peut pas mener vers une fausse page.
-- **Requêtes SQL paramétrées** par Prisma, ce qui empêche l'injection SQL.
+- **Requêtes SQL paramétrées** par Hibernate, ce qui empêche l'injection SQL.
 - **Textes échappés** par React et dans les e-mails HTML : du code saisi dans une note s'affiche, il ne s'exécute pas.
 
 ## 4. En-têtes de sécurité
@@ -83,7 +89,9 @@ Ils sont définis dans `next.config.ts` et envoyés avec les pages comme avec l'
 | Export des données | 10 par heure | Opération lourde pour la base |
 | Suppression du compte | 10 essais en 15 minutes | Empêche de deviner le mot de passe depuis une session ouverte |
 
-Les compteurs sont dans PostgreSQL, car les instances de Vercel ne partagent pas leur mémoire. Ils contiennent une empreinte, pas l'adresse e-mail ni l'adresse IP. Code : `src/lib/rate-limit.ts`.
+Les compteurs sont dans PostgreSQL : un redémarrage de l'API ne les remet pas à zéro. Ceux des e-mails et des adresses IP contiennent une empreinte, pas l'adresse. Code : `security/RateLimiter`, et `ai/AnalysisQuota` pour l'analyse IA.
+
+**L'adresse IP du visiteur est transmise par Next.js**, avec `PROXY_SECRET` pour prouver qu'elle vient de lui. Sans ce secret, l'API l'ignore : sinon, un attaquant en inventerait une nouvelle à chaque essai. Si le secret manque ou diffère d'un côté, toutes les visites comptent pour une seule adresse.
 
 ## 6. Droits de l'utilisateur sur ses données
 
@@ -103,7 +111,9 @@ Après une suppression, il peut rester :
 
 | Mesure | Pourquoi |
 |---|---|
-| Clés lues seulement dans des fichiers réservés au serveur (`server-only`) | La construction échoue si l'un d'eux est importé côté navigateur |
+| Les clés de la base, de Google, des e-mails et de l'IA sont dans l'API seulement | Next.js ne les connaît pas : il ne peut pas les laisser fuir |
+| `PROXY_SECRET`, seul secret de Next.js, est lu dans un fichier réservé au serveur (`server-only`) | La construction échoue si ce fichier est importé côté navigateur |
+| L'API refuse de démarrer sans `AUTH_SECRET` | Aucune valeur par défaut, lisible dans le code, ne peut signer les sessions |
 | Aucune variable `NEXT_PUBLIC_` | Next.js copie ces variables dans le code envoyé au navigateur |
 | `.env` ignoré par Git | Une clé publiée sur GitHub peut être volée |
 | Ni CV, ni offre, ni adresse e-mail dans nos messages de journal | Les journaux sont lus par plus de personnes que la base |
@@ -111,18 +121,19 @@ Après une suppression, il peut rester :
 | Service | Données reçues |
 |---|---|
 | Vercel | Tout ce qui passe par l'application |
+| Hébergeur de l'API (à mettre en place) | Tout ce qui passe par l'application, et tous les secrets |
 | Neon | Toute la base de données |
 | Anthropic | Le CV et l'offre, si l'utilisateur lance une analyse |
 | Resend | L'adresse e-mail et le contenu des e-mails |
 | Google | La connexion, si l'utilisateur choisit Google |
 
-Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre, puis la remplacer dans Vercel. Changer `AUTH_SECRET` déconnecte tout le monde et annule les liens déjà envoyés.
+Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre, puis la remplacer chez l'hébergeur de l'API. `PROXY_SECRET` se change des deux côtés. Changer `AUTH_SECRET` déconnecte tout le monde et annule les liens déjà envoyés.
 
 ## 8. Vérifier
 
-`npm run test:security`, avec l'application lancée, contrôle l'isolation entre utilisateurs, les entrées hostiles, les en-têtes, les limites de connexion, l'export, la suppression et l'absence de secret côté navigateur. Ce dernier test demande un `npm run build` récent.
+`npm run test:security`, avec l'API et le site lancés, contrôle à travers Next.js l'isolation entre utilisateurs, les cookies, le renouvellement et la coupure des sessions, les entrées hostiles, les en-têtes, les limites de connexion et l'absence de secret côté navigateur. Ce dernier test demande un `npm run build` récent.
 
-`npm test` vérifie aussi, sans serveur, la validation et le filtre par propriétaire de chaque fonction de données. GitHub Actions lance ces tests à chaque push.
+`./mvnw verify`, dans `backend`, teste l'API seule. `OwnershipTest` y appelle chaque route qui contient un identifiant avec un second compte, et échoue si une nouvelle route n'est pas dans sa liste. GitHub Actions lance ces tests à chaque push.
 
 ## 9. Ce qui n'est pas couvert
 
@@ -132,7 +143,8 @@ Si une clé est exposée : la révoquer chez le fournisseur, en créer une autre
 - **Nombre de candidatures et de CV** : il n'est pas limité par utilisateur. Beaucoup de PDF peuvent remplir la base.
 - **Virus dans un PDF** : non recherchés. Seul son propriétaire peut ouvrir le fichier.
 - **Adresse IP** : elle est fiable sur Vercel. Sur un autre hébergement, le serveur placé devant l'application doit fixer l'en-tête `x-real-ip`.
-- **Adresse mal encodée** (par exemple `%E0%A4%A`) : la réponse est une erreur 500 sans détail. Aucune donnée n'est exposée.
-- **Dépendances** : `npm audit` signale 3 alertes élevées, toutes dues au paquet `effect` utilisé par l'outil en ligne de commande de Prisma. La correction automatique proposée change la version de Prisma : elle n'a pas été appliquée.
+- **Vol du jeton de renouvellement** : les jetons ne sont pas suivis un par un. Un jeton volé sert jusqu'à la déconnexion ou au changement de mot de passe.
+- **API joignable directement** : son adresse est publique. Elle applique les mêmes contrôles, mais une requête qui ne passe pas par Next.js n'a pas les en-têtes de la section 4.
+- **Dépendances** : `npm audit` ne signale aucune alerte le 17 décembre 2026. Celles de l'API Java ne sont pas contrôlées automatiquement.
 - **Connexion Google réelle** : elle n'a pas encore été testée de bout en bout, y compris le non-enregistrement des jetons.
 - **Obligations légales** : ce document n'est pas un avis juridique. Avant une ouverture au public, il faut une politique de confidentialité et une vérification du RGPD.

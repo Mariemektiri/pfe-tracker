@@ -56,6 +56,10 @@ class SecurityConfig {
             "/api/auth/demo",
             "/api/auth/refresh",
             "/api/auth/logout",
+            "/api/auth/providers",
+            "/api/auth/email-verifications",
+            "/api/auth/password-reset-requests",
+            "/api/auth/password-resets",
             GOOGLE_START + "/*",
             GOOGLE_RETURN);
 

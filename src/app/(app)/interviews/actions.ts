@@ -1,63 +1,33 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import {
-  createInterview,
-  deleteInterview,
-  updateInterview,
-} from "@/lib/data/interviews";
-import {
-  type InterviewInput,
-  interviewCreateSchema,
-  idSchema,
-} from "@/lib/schemas";
-import { requireUser } from "@/lib/session";
-import type { ActionResult } from "../applications/actions";
+import { apiPath } from "@/lib/api";
+import { type ActionResult, save } from "@/lib/save";
+import type { InterviewInput } from "@/lib/schemas";
 
-const INVALID: ActionResult = { ok: false, error: "Données invalides." };
-
-function saved(id: string): ActionResult {
-  revalidatePath("/", "layout");
-  return { ok: true, id };
-}
+const GONE = { NOT_FOUND: "Cet entretien n'existe plus." };
 
 export async function createInterviewAction(
   applicationId: string,
   input: InterviewInput,
 ): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsedId = idSchema.safeParse(applicationId);
-  const parsed = interviewCreateSchema.safeParse(input);
-  if (!parsedId.success || !parsed.success) return INVALID;
-
-  const interview = await createInterview(userId, parsedId.data, parsed.data);
-  return interview
-    ? saved(interview.id)
-    : { ok: false, error: "Cette candidature n'existe plus." };
+  return save(
+    () => apiPath`/api/applications/${applicationId}/interviews`,
+    { method: "POST", json: input },
+    { NOT_FOUND: "Cette candidature n'existe plus." },
+  );
 }
 
 export async function updateInterviewAction(
   id: string,
   input: InterviewInput,
 ): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsedId = idSchema.safeParse(id);
-  const parsed = interviewCreateSchema.safeParse(input);
-  if (!parsedId.success || !parsed.success) return INVALID;
-
-  const interview = await updateInterview(userId, parsedId.data, parsed.data);
-  return interview
-    ? saved(interview.id)
-    : { ok: false, error: "Cet entretien n'existe plus." };
+  return save(
+    () => apiPath`/api/interviews/${id}`,
+    { method: "PATCH", json: input },
+    GONE,
+  );
 }
 
 export async function deleteInterviewAction(id: string): Promise<ActionResult> {
-  const { id: userId } = await requireUser();
-  const parsedId = idSchema.safeParse(id);
-  if (!parsedId.success) return INVALID;
-
-  const deleted = await deleteInterview(userId, parsedId.data);
-  return deleted
-    ? saved(parsedId.data)
-    : { ok: false, error: "Cet entretien n'existe plus." };
+  return save(() => apiPath`/api/interviews/${id}`, { method: "DELETE" }, GONE);
 }

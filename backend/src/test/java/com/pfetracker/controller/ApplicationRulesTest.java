@@ -14,7 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.JsonNode;
 
-/** The rules of src/lib/data/applications.ts and interviews.ts, seen from outside. */
+/** The rules of applications and interviews, seen from outside. */
 class ApplicationRulesTest extends HttpTest {
 
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Europe/Paris"));
@@ -52,7 +52,7 @@ class ApplicationRulesTest extends HttpTest {
     }
 
     @Test
-    void sendsTheSameFieldsAsTheNextJsApi() throws Exception {
+    void sendsTheFieldsTheFrontendExpects() throws Exception {
         JsonNode created = create(",\"status\":\"APPLIED\"");
         assertThat(created.propertyNames()).containsExactly(
                 "id", "userId", "company", "position", "offerUrl", "offerText", "status", "appliedAt", "followUpAt",
@@ -157,7 +157,7 @@ class ApplicationRulesTest extends HttpTest {
         assertThat(addInterview(application, "2027-01-15T10:00")).isEqualTo("2027-01-15T09:00:00.000Z");
         assertThat(addInterview(application, "2027-01-15T10:00:00+05:30")).isEqualTo("2027-01-15T04:30:00.000Z");
         assertThat(addInterview(application, "2027-01-15T10:00:00-05:00")).isEqualTo("2027-01-15T15:00:00.000Z");
-        // Clock changes in Paris: results produced by src/lib/dates.ts.
+        // Clock changes in Paris.
         assertThat(addInterview(application, "2026-03-29T02:30")).isEqualTo("2026-03-29T01:30:00.000Z");
         assertThat(addInterview(application, "2026-10-25T02:30")).isEqualTo("2026-10-25T01:30:00.000Z");
 

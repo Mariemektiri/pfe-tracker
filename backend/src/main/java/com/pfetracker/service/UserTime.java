@@ -48,8 +48,8 @@ public class UserTime {
     }
 
     /**
-     * Same calculation as parseDateTimeInput in src/lib/dates.ts. Java's own rule differs for the hours
-     * that exist twice, or never, when clocks change.
+     * Not Java's own rule: it differs for the hours that exist twice, or never, when clocks change. The
+     * dates already saved follow this one.
      */
     public static Instant toInstant(LocalDateTime local, ZoneId zone) {
         Instant asUtc = local.toInstant(ZoneOffset.UTC);

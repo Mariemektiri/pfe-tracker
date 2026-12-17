@@ -15,16 +15,11 @@ import com.pfetracker.security.CurrentUserId;
 import com.pfetracker.service.ApiException;
 import com.pfetracker.service.ApplicationService;
 import com.pfetracker.service.InterviewService;
-import com.pfetracker.service.SentCvService;
-import com.pfetracker.service.SentCvService.PdfFile;
 import jakarta.validation.Valid;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.UriUtils;
 
 @RestController
 @RequestMapping("/api/applications")
@@ -44,12 +38,10 @@ class ApplicationController {
 
     private final ApplicationService applications;
     private final InterviewService interviews;
-    private final SentCvService sentCvs;
 
-    ApplicationController(ApplicationService applications, InterviewService interviews, SentCvService sentCvs) {
+    ApplicationController(ApplicationService applications, InterviewService interviews) {
         this.applications = applications;
         this.interviews = interviews;
-        this.sentCvs = sentCvs;
     }
 
     @GetMapping
@@ -114,17 +106,6 @@ class ApplicationController {
     InterviewResponse createInterview(
             @CurrentUserId String userId, @PathVariable String id, @Valid @RequestBody InterviewCreateRequest body) {
         return interviews.create(userId, id, body);
-    }
-
-    /** Shows the PDF in the browser. The name is encoded: accents and quotes stay harmless. */
-    @GetMapping("/{id}/cv")
-    ResponseEntity<byte[]> getSentCv(@CurrentUserId String userId, @PathVariable String id) {
-        PdfFile file = sentCvs.get(userId, id);
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename*=UTF-8''" + UriUtils.encode(file.name(), StandardCharsets.UTF_8))
-                .body(file.content());
     }
 
     /** Null when the parameter is absent. */

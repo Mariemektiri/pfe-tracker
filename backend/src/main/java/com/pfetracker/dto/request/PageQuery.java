@@ -7,8 +7,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 /**
- * Optional "page" (from 1) and "size" parameters of a list. Without them the whole list is returned, as
- * the Next.js API does: the board needs every application at once.
+ * Optional "page" (from 1) and "size" parameters of a list. Without them the whole list is returned:
+ * the board needs every application at once.
  */
 public record PageQuery(
         @Min(value = 1, message = "La première page est 1.")
